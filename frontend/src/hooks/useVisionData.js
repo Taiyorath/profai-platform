@@ -8,9 +8,13 @@
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { getProjectImages, saveImage as idbSaveImage, updateImage as idbUpdateImage } from '../utils/imageStore'
+import { auth } from '../firebase'
 
-// ── Local user ID ─────────────────────────────────────────────────────────────
+// ── User ID bound to Firebase Auth ──────────────────────────────────────────
 function getUserId() {
+  if (auth.currentUser && auth.currentUser.uid) {
+    return auth.currentUser.uid
+  }
   let local = localStorage.getItem('vision_local_uid')
   if (!local) {
     local = 'local_' + Math.random().toString(36).slice(2, 11)
@@ -19,12 +23,18 @@ function getUserId() {
   return local
 }
 
-// ── Project helpers ───────────────────────────────────────────────────────────
+// ── Project helpers (User Isolated) ─────────────────────────────────────────
 function getLocalProjects() {
-  try { return JSON.parse(localStorage.getItem('vision_projects_local') || '[]') } catch { return [] }
+  const uid = getUserId()
+  try { 
+    return JSON.parse(localStorage.getItem(`vision_projects_${uid}`) || localStorage.getItem('vision_projects_local') || '[]') 
+  } catch { 
+    return [] 
+  }
 }
 function saveLocalProjects(projects) {
-  localStorage.setItem('vision_projects_local', JSON.stringify(projects))
+  const uid = getUserId()
+  localStorage.setItem(`vision_projects_${uid}`, JSON.stringify(projects))
 }
 
 // ── Annotation helpers ────────────────────────────────────────────────────────

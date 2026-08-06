@@ -33,6 +33,10 @@ function getActiveProject() {
 async function ensureAuth() {
   if (auth.currentUser) return auth.currentUser
   
+  if (auth.currentUser) {
+    return auth.currentUser
+  }
+  
   // Try real Firebase Auth first
   try {
     const cred = await signInAnonymously(auth)
