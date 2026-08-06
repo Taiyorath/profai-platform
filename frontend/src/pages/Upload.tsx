@@ -196,36 +196,19 @@ export default function Upload() {
           console.warn('Backend sync failed (will retry at training time):', beErr)
         }
 
-        // 3. Try Firebase (best effort)
-        try {
-          await addDoc(collection(db, 'vision_images'), {
-            project_id: projectId,
-            owner_id: user.uid,
-            filename: file.name,
-            dataUrl,
-            width,
-            height,
-            split: 'train',
-            annotated: false,
-            annotation_count: 0,
-            created_at: serverTimestamp(),
-          })
-          // Update project image count in Firebase
-          if (projectId) {
-            const projRef = doc(db, 'vision_projects', projectId)
-            const projSnap = await getDoc(projRef)
-            if (projSnap.exists()) {
-              const stats = projSnap.data().stats || {}
-              await updateDoc(projRef, { 'stats.total_images': (stats.total_images || 0) + 1 })
-            }
-          }
-        } catch (fbErr) {
-          console.warn('Firebase sync failed (check auth settings):', fbErr.message)
-          // Increment local project stats if needed
+        // 3. Update local project stats
+        if (projectId) {
+          try {
+            const meta = JSON.parse(localStorage.getItem('vision_project_meta') || '{}')
+            meta.stats = meta.stats || {}
+            meta.stats.total_images = (meta.stats.total_images || 0) + 1
+            localStorage.setItem('vision_project_meta', JSON.stringify(meta))
+          } catch (e) {}
         }
 
         setUploadQueue(prev => prev.map((q, idx) => idx === i ? { ...q, progress: 100 } : q))
         saved++
+
       } catch (e) {
         console.error('Upload error for', file.name, e)
         showToast(`Failed to upload ${file.name}: ${e.message}`)

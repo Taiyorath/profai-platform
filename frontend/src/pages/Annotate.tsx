@@ -2,26 +2,10 @@ import { useRef, useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Stage, Layer, Rect, Text } from 'react-konva'
 import { useImages, useAnnotations } from '../hooks/useVisionData'
-import { auth } from '../firebase'
-import { signInAnonymously } from 'firebase/auth'
 import './Annotate.css'
 
 function getActiveProject() { return localStorage.getItem('vision_selected_project') || null }
 function getCurrentImageId() { return localStorage.getItem('vision_current_image') || null }
-
-async function ensureAuth() {
-  if (auth.currentUser) return auth.currentUser
-  return new Promise((resolve) => {
-    const unsub = auth.onAuthStateChanged((user) => {
-      if (user) { unsub(); resolve(user) }
-      else {
-        signInAnonymously(auth)
-          .then((cred) => { unsub(); resolve(cred.user) })
-          .catch(() => { unsub(); resolve(null) })
-      }
-    })
-  })
-}
 
 export default function Annotate() {
   const navigate = useNavigate()
@@ -134,7 +118,6 @@ export default function Annotate() {
     if (!imageId) return
     setSaving(true)
     try {
-      await ensureAuth()
       await saveAnnotations(boxes)
 
       // Also sync annotations to backend for real YOLO training

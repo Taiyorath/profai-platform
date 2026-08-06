@@ -1,11 +1,11 @@
 """
-vision_trainer.py — Real YOLOv8 Training Engine for VisionAI Platform
+vision_trainer.py — Real YOLOv8 Training Engine for VisionAI Platform (MongoDB Edition)
 
 This module handles:
-- Storing uploaded images on the backend filesystem
-- Storing YOLO-format annotation files per image
-- Running real ultralytics YOLOv8-nano training on the annotated dataset
-- Serving real trained model inference
+- Storing uploaded images in MongoDB GridFS
+- Storing YOLO-format annotation files in MongoDB collections
+- Downloading data to /tmp, running real YOLOv8-nano training
+- Saving trained models to GridFS
 - Streaming training progress via SSE
 """
 
@@ -16,107 +16,75 @@ import time
 from pathlib import Path
 from typing import Generator, List, Dict, Any, Optional
 
-# ── Directory Layout ──────────────────────────────────────────────────────────
-VISION_BASE = "/tmp/vision_projects"
-os.makedirs(VISION_BASE, exist_ok=True)
+from database import db, fs
 
+# ── Local Temp Directory for Training ─────────────────────────────────────────
+# YOLOv8 requires actual files on disk for training, so we download from MongoDB
+# to a temporary directory right before training starts.
+VISION_TMP = "/tmp/vision_projects"
+os.makedirs(VISION_TMP, exist_ok=True)
 
-def project_dir(project_id: str) -> Path:
-    p = Path(VISION_BASE) / project_id
+def get_tmp_dir(project_id: str) -> Path:
+    p = Path(VISION_TMP) / project_id
     p.mkdir(parents=True, exist_ok=True)
     return p
 
-
-def images_dir(project_id: str) -> Path:
-    d = project_dir(project_id) / "images" / "train"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def labels_dir(project_id: str) -> Path:
-    d = project_dir(project_id) / "labels" / "train"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def model_path(project_id: str) -> Path:
-    return project_dir(project_id) / "model" / "best.pt"
-
-
-def metadata_path(project_id: str) -> Path:
-    return project_dir(project_id) / "metadata.json"
-
-
-# ── Metadata helpers ──────────────────────────────────────────────────────────
+# ── Metadata helpers (MongoDB) ────────────────────────────────────────────────
 
 def load_project_meta(project_id: str) -> dict:
-    mp = metadata_path(project_id)
-    if mp.exists():
-        try:
-            return json.loads(mp.read_text())
-        except Exception:
-            pass
-    return {}
-
+    if db is None: return {}
+    proj = db.projects.find_one({"project_id": project_id})
+    return proj or {}
 
 def save_project_meta(project_id: str, meta: dict):
-    metadata_path(project_id).write_text(json.dumps(meta, indent=2))
+    if db is None: return
+    db.projects.update_one({"project_id": project_id}, {"$set": meta}, upsert=True)
 
 
-# ── Image Storage ─────────────────────────────────────────────────────────────
+# ── Image Storage (MongoDB GridFS) ────────────────────────────────────────────
 
 def save_image(project_id: str, image_id: str, image_bytes: bytes, ext: str = "jpg") -> str:
-    """Save raw image bytes to backend filesystem. Returns filename."""
-    filename = f"{image_id}.{ext}"
-    img_path = images_dir(project_id) / filename
-    img_path.write_bytes(image_bytes)
+    """Save raw image bytes to MongoDB GridFS."""
+    if fs is None: return ""
+    filename = f"{project_id}_{image_id}.{ext}"
+    
+    # Check if exists
+    existing = fs.find_one({"filename": filename, "metadata.project_id": project_id})
+    if existing:
+        fs.delete(existing._id)
+        
+    fs.put(image_bytes, filename=filename, metadata={"project_id": project_id, "image_id": image_id, "type": "image"})
     return filename
 
-
 def list_images(project_id: str) -> List[str]:
-    """Return list of image filenames for a project."""
-    d = images_dir(project_id)
-    return [f.name for f in d.iterdir() if f.suffix in {".jpg", ".jpeg", ".png", ".webp"}]
+    """Return list of image filenames for a project from GridFS."""
+    if fs is None: return []
+    cursor = fs.find({"metadata.project_id": project_id, "metadata.type": "image"})
+    return [doc.filename for doc in cursor]
 
 
-# ── Annotation Storage (YOLO format) ─────────────────────────────────────────
+# ── Annotation Storage (MongoDB) ──────────────────────────────────────────────
 
-def save_annotations(project_id: str, image_id: str, boxes: List[Dict], classes: List[str], img_w: int = 640, img_h: int = 640):
-    """
-    Save bounding box annotations in YOLO format.
-    boxes: list of {label, x_center, y_center, width, height} — all normalized 0-1
-    """
-    label_path = labels_dir(project_id) / f"{image_id}.txt"
-    lines = []
-    for box in boxes:
-        label = box.get("label") or box.get("class")
-        if label not in classes:
-            continue
-        class_idx = classes.index(label)
-        # Coordinates should already be normalized (0-1)
-        xc = box.get("x_center", box.get("xc", 0.5))
-        yc = box.get("y_center", box.get("yc", 0.5))
-        w  = box.get("width",    box.get("w",  0.2))
-        h  = box.get("height",   box.get("h",  0.2))
-        lines.append(f"{class_idx} {xc:.6f} {yc:.6f} {w:.6f} {h:.6f}")
-    label_path.write_text("\n".join(lines))
-
+def save_annotations(project_id: str, image_id: str, boxes: List[Dict], classes: List[str]):
+    """Save bounding box annotations to MongoDB."""
+    if db is None: return
+    db.annotations.update_one(
+        {"project_id": project_id, "image_id": image_id},
+        {"$set": {"boxes": boxes, "classes": classes, "updated_at": time.time()}},
+        upsert=True
+    )
 
 def count_labeled_images(project_id: str) -> int:
-    """Count how many images have non-empty annotation files."""
-    ld = labels_dir(project_id)
-    count = 0
-    for f in ld.iterdir():
-        if f.suffix == ".txt" and f.stat().st_size > 0:
-            count += 1
-    return count
+    """Count how many images have non-empty annotations in MongoDB."""
+    if db is None: return 0
+    return db.annotations.count_documents({"project_id": project_id, "boxes": {"$not": {"$size": 0}}})
 
 
 # ── YAML Dataset Config ───────────────────────────────────────────────────────
 
 def write_dataset_yaml(project_id: str, classes: List[str]) -> str:
-    """Write dataset.yaml for ultralytics training. Returns path."""
-    base = str(project_dir(project_id))
+    """Write dataset.yaml for ultralytics training to local /tmp."""
+    base = str(get_tmp_dir(project_id))
     yaml_content = f"""path: {base}
 train: images/train
 val: images/train
@@ -124,9 +92,67 @@ val: images/train
 nc: {len(classes)}
 names: {json.dumps(classes)}
 """
-    yaml_path = project_dir(project_id) / "dataset.yaml"
+    yaml_path = get_tmp_dir(project_id) / "dataset.yaml"
     yaml_path.write_text(yaml_content)
     return str(yaml_path)
+
+
+# ── Prepare Dataset for Training ──────────────────────────────────────────────
+
+def download_dataset_from_mongo(project_id: str, classes: List[str]) -> int:
+    """
+    Downloads images from GridFS and annotations from MongoDB to local /tmp
+    folder so YOLO can train on them. Returns number of labeled images downloaded.
+    """
+    if db is None or fs is None: return 0
+    
+    tmp_dir = get_tmp_dir(project_id)
+    img_dir = tmp_dir / "images" / "train"
+    lbl_dir = tmp_dir / "labels" / "train"
+    
+    shutil.rmtree(img_dir, ignore_errors=True)
+    shutil.rmtree(lbl_dir, ignore_errors=True)
+    img_dir.mkdir(parents=True, exist_ok=True)
+    lbl_dir.mkdir(parents=True, exist_ok=True)
+    
+    # 1. Download images
+    images = fs.find({"metadata.project_id": project_id, "metadata.type": "image"})
+    downloaded_images = {}
+    for img in images:
+        img_id = img.metadata.get("image_id")
+        if not img_id: continue
+        file_ext = img.filename.split(".")[-1]
+        local_path = img_dir / f"{img_id}.{file_ext}"
+        local_path.write_bytes(img.read())
+        downloaded_images[img_id] = file_ext
+        
+    # 2. Write YOLO format labels
+    annotations = db.annotations.find({"project_id": project_id})
+    labeled_count = 0
+    
+    for ann in annotations:
+        img_id = ann.get("image_id")
+        if img_id not in downloaded_images: continue
+        boxes = ann.get("boxes", [])
+        if not boxes: continue
+        
+        lines = []
+        for box in boxes:
+            label = box.get("label") or box.get("class")
+            if label not in classes: continue
+            class_idx = classes.index(label)
+            xc = box.get("x_center", box.get("xc", 0.5))
+            yc = box.get("y_center", box.get("yc", 0.5))
+            w  = box.get("width",    box.get("w",  0.2))
+            h  = box.get("height",   box.get("h",  0.2))
+            lines.append(f"{class_idx} {xc:.6f} {yc:.6f} {w:.6f} {h:.6f}")
+            
+        if lines:
+            lbl_path = lbl_dir / f"{img_id}.txt"
+            lbl_path.write_text("\n".join(lines))
+            labeled_count += 1
+            
+    return labeled_count
 
 
 # ── Real YOLOv8 Training ──────────────────────────────────────────────────────
@@ -138,13 +164,9 @@ def train_model_streaming(
     imgsz: int = 416,
     batch: int = 4
 ) -> Generator[Dict[str, Any], None, None]:
-    """
-    Run real YOLOv8-nano training. Yields SSE-compatible dicts.
-    Designed to be called from a FastAPI StreamingResponse.
-    """
+    """Run real YOLOv8-nano training."""
     try:
         from ultralytics import YOLO
-        import yaml
     except ImportError:
         yield {"event": "error", "message": "ultralytics not installed on this server."}
         return
@@ -159,22 +181,28 @@ def train_model_streaming(
         "labeled": num_labeled,
         "classes": classes,
         "epochs": epochs,
-        "message": f"Starting YOLOv8-nano training on {num_labeled} labeled images across {len(classes)} classes..."
+        "message": f"Downloading {num_labeled} labeled images from MongoDB..."
     }
 
     if num_labeled < 1:
         yield {"event": "error", "message": f"No labeled images found for project {project_id}. Please annotate at least 1 image."}
         return
 
+    # Download from MongoDB to /tmp
+    actual_labeled = download_dataset_from_mongo(project_id, classes)
+    
+    if actual_labeled < 1:
+        yield {"event": "error", "message": "Failed to download labeled images from MongoDB."}
+        return
+
     # Write dataset YAML
     yaml_path = write_dataset_yaml(project_id, classes)
-    yield {"event": "progress", "step": "dataset", "message": f"Dataset YAML written. {num_labeled} labeled images found.", "epoch": 0, "epochs": epochs}
+    yield {"event": "progress", "step": "dataset", "message": f"Dataset YAML written. {actual_labeled} labeled images downloaded.", "epoch": 0, "epochs": epochs}
 
     # Create output dir
-    run_dir = str(project_dir(project_id) / "runs")
+    run_dir = str(get_tmp_dir(project_id) / "runs")
     shutil.rmtree(run_dir, ignore_errors=True)
 
-    # Load base model
     yield {"event": "progress", "step": "loading", "message": "Loading YOLOv8-nano base weights...", "epoch": 0, "epochs": epochs}
     
     try:
@@ -205,18 +233,20 @@ def train_model_streaming(
         )
         elapsed = round(time.time() - t0, 1)
 
-        # Copy best.pt to our standard location
+        # Upload best.pt to GridFS
         best_src = Path(run_dir) / "exp" / "weights" / "best.pt"
-        model_dest = project_dir(project_id) / "model"
-        model_dest.mkdir(exist_ok=True)
-        
+        if not best_src.exists():
+            best_src = Path(run_dir) / "exp" / "weights" / "last.pt"
+            
         if best_src.exists():
-            shutil.copy(str(best_src), str(model_dest / "best.pt"))
+            # Save to GridFS
+            model_filename = f"{project_id}_best.pt"
+            existing = fs.find_one({"filename": model_filename, "metadata.type": "model"})
+            if existing: fs.delete(existing._id)
+            fs.put(best_src.read_bytes(), filename=model_filename, metadata={"project_id": project_id, "type": "model"})
         else:
-            # Try last.pt as fallback
-            last_src = Path(run_dir) / "exp" / "weights" / "last.pt"
-            if last_src.exists():
-                shutil.copy(str(last_src), str(model_dest / "best.pt"))
+            yield {"event": "error", "message": "Training completed but no model file was generated."}
+            return
 
         # Extract real metrics
         metrics = {}
@@ -233,6 +263,7 @@ def train_model_streaming(
         # Save metadata
         meta = load_project_meta(project_id)
         meta.update({
+            "project_id": project_id,
             "trained": True,
             "version": f"v{meta.get('train_count', 0) + 1}",
             "train_count": meta.get("train_count", 0) + 1,
@@ -243,6 +274,18 @@ def train_model_streaming(
             "trained_at": int(time.time()),
         })
         save_project_meta(project_id, meta)
+        
+        # Save job history
+        db.jobs.insert_one({
+            "project_id": project_id,
+            "version": meta["version"],
+            "base_model": "yolov8n",
+            "epochs": epochs,
+            "final_map50": metrics["map50"],
+            "status": "complete",
+            "started_at": int(time.time() - elapsed),
+            "completed_at": int(time.time())
+        })
 
         yield {
             "event": "complete",
@@ -250,7 +293,7 @@ def train_model_streaming(
             "version": meta["version"],
             "training_time_s": elapsed,
             "metrics": metrics,
-            "message": f"Training complete in {elapsed}s! Model saved as {meta['version']}."
+            "message": f"Training complete! Model saved as {meta['version']}."
         }
 
     except Exception as e:
@@ -265,20 +308,27 @@ def predict_with_model(
     classes: List[str],
     confidence: float = 0.4
 ) -> Optional[List[Dict]]:
-    """
-    Run real YOLO inference with the trained model.
-    Returns list of predictions or None if no trained model found.
-    """
-    mp = model_path(project_id)
-    if not mp.exists():
-        return None  # No trained model — caller should fall back to Groq Vision
+    """Run real YOLO inference with the trained model from GridFS."""
+    if fs is None: return None
+    
+    # Check if model exists in GridFS
+    model_filename = f"{project_id}_best.pt"
+    model_file = fs.find_one({"filename": model_filename, "metadata.type": "model"})
+    if not model_file:
+        return None
+
+    # Download model to /tmp to run inference
+    tmp_model_path = get_tmp_dir(project_id) / "best.pt"
+    # To optimize, we only write if it doesn't exist or is older (simplified: just write it if missing)
+    if not tmp_model_path.exists():
+        tmp_model_path.write_bytes(model_file.read())
 
     try:
         from ultralytics import YOLO
         from PIL import Image
         import io
 
-        model = YOLO(str(mp))
+        model = YOLO(str(tmp_model_path))
         img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
         img_w, img_h = img.size
 
@@ -287,15 +337,12 @@ def predict_with_model(
 
         for result in results:
             boxes = result.boxes
-            if boxes is None:
-                continue
+            if boxes is None: continue
             for box in boxes:
                 cls_idx = int(box.cls[0])
                 conf_score = float(box.conf[0])
                 label = classes[cls_idx] if cls_idx < len(classes) else f"class_{cls_idx}"
-                # xyxy format
                 x1, y1, x2, y2 = box.xyxy[0].tolist()
-                # Normalize
                 xc = ((x1 + x2) / 2) / img_w
                 yc = ((y1 + y2) / 2) / img_h
                 w  = (x2 - x1) / img_w
@@ -321,7 +368,8 @@ def predict_with_model(
 
 
 def has_trained_model(project_id: str) -> bool:
-    return model_path(project_id).exists()
+    if fs is None: return False
+    return fs.find_one({"filename": f"{project_id}_best.pt", "metadata.type": "model"}) is not None
 
 
 def get_training_status(project_id: str) -> dict:
