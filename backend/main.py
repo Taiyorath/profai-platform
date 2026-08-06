@@ -877,6 +877,24 @@ async def cloud_deploy_stream(model_id: str, body: dict = Body(...)):
 import base64
 import random
 import time
+from fastapi.responses import StreamingResponse
+
+# Real Vision Training Engine
+try:
+    from vision_trainer import (
+        save_image as vt_save_image,
+        save_annotations as vt_save_annotations,
+        train_model_streaming,
+        predict_with_model,
+        has_trained_model,
+        get_training_status,
+        list_images as vt_list_images,
+    )
+    VISION_TRAINER_AVAILABLE = True
+    print("✅ Vision Trainer (YOLOv8) loaded")
+except ImportError as e:
+    VISION_TRAINER_AVAILABLE = False
+    print(f"⚠️ Vision Trainer not available: {e}")
 
 # Local registry file — stores {api_key: {project_id, classes, version}}
 VISION_REGISTRY_FILE = "vision_api_registry.json"
@@ -902,12 +920,95 @@ class VisionRegisterRequest(BaseModel):
     base_model: str = "yolov8n"
     version: str = "v1"
 
+# ── Real Image Upload Endpoint ─────────────────────────────────────────────────
+@app.post("/api/vision/images/{project_id}")
+async def vision_upload_image(
+    project_id: str,
+    file: UploadFile = File(...)
+):
+    """Upload a real image to backend storage for training."""
+    if not VISION_TRAINER_AVAILABLE:
+        raise HTTPException(status_code=503, detail="Vision training not available")
+    img_bytes = await file.read()
+    fname = file.filename or "image.jpg"
+    image_id = os.path.splitext(fname)[0]
+    # Sanitize
+    image_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in image_id)
+    ext = os.path.splitext(fname)[-1].lstrip(".") or "jpg"
+    saved = vt_save_image(project_id, image_id, img_bytes, ext)
+    return {"status": "saved", "project_id": project_id, "image_id": image_id, "filename": saved}
+
+# ── Real Annotation Save Endpoint ──────────────────────────────────────────────
+class AnnotationSaveRequest(BaseModel):
+    image_id: str
+    classes: List[str]
+    boxes: List[Dict[str, Any]]
+
+@app.post("/api/vision/annotations/{project_id}")
+async def vision_save_annotations(project_id: str, req: AnnotationSaveRequest):
+    """Save real YOLO-format annotations to backend storage for training."""
+    if not VISION_TRAINER_AVAILABLE:
+        raise HTTPException(status_code=503, detail="Vision training not available")
+    vt_save_annotations(project_id, req.image_id, req.boxes, req.classes)
+    return {"status": "saved", "project_id": project_id, "image_id": req.image_id, "boxes": len(req.boxes)}
+
+# ── Real Training Status ───────────────────────────────────────────────────────
+@app.get("/api/vision/train/status/{project_id}")
+async def vision_train_status(project_id: str):
+    """Get current training status and metrics for a project."""
+    if not VISION_TRAINER_AVAILABLE:
+        return {"trained": False, "error": "Vision trainer not available"}
+    return get_training_status(project_id)
+
+# ── Real YOLOv8 Training Endpoint (SSE) ───────────────────────────────────────
+class TrainRequest(BaseModel):
+    classes: List[str]
+    epochs: int = 30
+    imgsz: int = 416
+    batch: int = 4
+    api_key: str = ""
+    project_name: str = ""
+    base_model: str = "yolov8n"
+
+@app.post("/api/vision/train/start/{project_id}")
+async def vision_train_start(project_id: str, req: TrainRequest):
+    """
+    Start REAL YOLOv8-nano training on the project's uploaded + annotated images.
+    Streams SSE events with live progress.
+    """
+    if not VISION_TRAINER_AVAILABLE:
+        raise HTTPException(status_code=503, detail="YOLOv8 (ultralytics) not installed on server")
+
+    def sse_stream():
+        for event in train_model_streaming(
+            project_id=project_id,
+            classes=req.classes,
+            epochs=req.epochs,
+            imgsz=req.imgsz,
+            batch=req.batch,
+        ):
+            import json as _json
+            yield f"data: {_json.dumps(event)}\n\n"
+
+            # After training completes, register in registry
+            if event.get("event") == "complete" and req.api_key:
+                registry = load_vision_registry()
+                registry[req.api_key] = {
+                    "project_id": project_id,
+                    "project_name": req.project_name or project_id,
+                    "classes": req.classes,
+                    "base_model": req.base_model,
+                    "version": event.get("version", "v1"),
+                    "registered_at": int(time.time()),
+                    "prediction_count": 0
+                }
+                save_vision_registry(registry)
+
+    return StreamingResponse(sse_stream(), media_type="text/event-stream")
+
 @app.post("/api/vision/register")
 async def vision_register(req: VisionRegisterRequest):
-    """
-    Called automatically by the Deploy page when a project is trained.
-    Registers the API key so /predict can validate it.
-    """
+    """Register vision project (called by Deploy page or after training)."""
     registry = load_vision_registry()
     registry[req.api_key] = {
         "project_id": req.project_id,
@@ -921,6 +1022,7 @@ async def vision_register(req: VisionRegisterRequest):
     save_vision_registry(registry)
     print(f"✅ Registered Vision project: {req.project_name} ({req.project_id})")
     return {"status": "registered", "project_id": req.project_id, "version": req.version}
+
 
 @app.post("/predict/{project_id}")
 async def vision_predict(
@@ -983,11 +1085,26 @@ async def vision_predict(
     img_bytes = await file.read()
     img_size_kb = len(img_bytes) / 1024
     
-    # ── Real AI Inference via Groq Vision ─────────────────────────────────────
     t_start = time.time()
     predictions = []
-    
-    groq_api_key = os.environ.get("GROQ_API_KEY", "")
+    inference_source = "groq_vision"
+
+    # ── PRIORITY 1: Use Real Trained YOLO Model if available ─────────────────
+    if VISION_TRAINER_AVAILABLE and has_trained_model(project_id):
+        yolo_preds = predict_with_model(project_id, img_bytes, classes, confidence)
+        if yolo_preds is not None:
+            predictions = yolo_preds
+            inference_source = "yolov8_trained"
+            # Update version from trained metadata
+            status = get_training_status(project_id)
+            version = status.get("version", version)
+            print(f"✅ Real YOLO inference: {len(predictions)} detections for {project_id}")
+        else:
+            print(f"⚠️ YOLO inference returned None for {project_id}, falling back to Groq Vision")
+
+    # ── PRIORITY 2: Groq Vision AI (if no trained model yet) ─────────────────
+    if inference_source != "yolov8_trained":
+        groq_api_key = os.environ.get("GROQ_API_KEY", "")
     
     if groq_api_key:
         try:
@@ -1100,7 +1217,7 @@ If nothing from [{classes_str}] is detected, respond with exactly: []"""
         "project_id": project_id,
         "project_name": project_entry.get("project_name", "Unknown"),
         "model_version": version,
-        "base_model": project_entry.get("base_model", "yolov8n") + " + Groq Vision",
+        "base_model": project_entry.get("base_model", "yolov8n") + (" (trained)" if inference_source == "yolov8_trained" else " + Groq Vision"),
         "status": "success",
         "predictions": predictions,
         "image": {

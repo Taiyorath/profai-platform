@@ -183,7 +183,20 @@ export default function Upload() {
         // 1. Always save Locally (IndexedDB) as fallback
         await saveImage(imageId, file, projectId)
 
-        // 2. Try Firebase (best effort)
+        // 2. Sync to backend for real training
+        try {
+          const BACKEND = import.meta.env.VITE_BACKEND_URL || 'https://profai-platform.onrender.com'
+          const formData = new FormData()
+          formData.append('file', file, imageId + '.' + (file.name.split('.').pop() || 'jpg'))
+          await fetch(`${BACKEND}/api/vision/images/${projectId}`, {
+            method: 'POST',
+            body: formData
+          })
+        } catch (beErr) {
+          console.warn('Backend sync failed (will retry at training time):', beErr)
+        }
+
+        // 3. Try Firebase (best effort)
         try {
           await addDoc(collection(db, 'vision_images'), {
             project_id: projectId,

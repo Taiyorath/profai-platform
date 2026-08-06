@@ -136,7 +136,34 @@ export default function Annotate() {
     try {
       await ensureAuth()
       await saveAnnotations(boxes)
-      showToast(`✓ Saved ${boxes.length} annotation(s) to Firestore`)
+
+      // Also sync annotations to backend for real YOLO training
+      try {
+        const BACKEND = import.meta.env.VITE_BACKEND_URL || 'https://profai-platform.onrender.com'
+        const classes: string[] = JSON.parse(localStorage.getItem('vision_project_meta') || '{}').classes || []
+        // Convert pixel boxes to normalized coordinates
+        const stageW = 640, stageH = 640
+        const normalizedBoxes = boxes.map(b => ({
+          label: b.label || classes[0] || 'object',
+          x_center: ((b.x + b.w / 2) / stageW),
+          y_center: ((b.y + b.h / 2) / stageH),
+          width: Math.abs(b.w) / stageW,
+          height: Math.abs(b.h) / stageH,
+        }))
+        await fetch(`${BACKEND}/api/vision/annotations/${projectId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            image_id: imageId,
+            classes,
+            boxes: normalizedBoxes
+          })
+        })
+      } catch (beErr) {
+        console.warn('Backend annotation sync failed (will retry at training time):', beErr)
+      }
+
+      showToast(`✓ Saved ${boxes.length} annotation(s)`)
       goNext()
     } catch (e) {
       showToast('Save failed: ' + e.message)

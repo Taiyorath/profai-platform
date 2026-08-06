@@ -14,16 +14,18 @@ langchain-community>=0.0.16
 chromadb>=0.4.0
 sentence-transformers>=2.2.0
 
-# LLM APIs (choose one or both)
+# LLM APIs
 openai>=1.3.0
 google-generativeai>=0.3.0
 groq>=0.4.2
 
+# Real Computer Vision — YOLOv8 Training & Inference
+ultralytics>=8.0.0
+Pillow>=10.0.0
+aiofiles>=23.0.0
+
 # Core dependencies with explicit numpy version for compatibility
 numpy==1.23.5
-
-# Audio/TTS (optional - if running voice locally)
-# TTS>=0.19.0
 
 # Environment variables
 python-dotenv>=1.0.0
