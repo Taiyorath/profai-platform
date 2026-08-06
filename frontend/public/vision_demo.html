@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VisionAI — Live Object Detection</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #07070f;
+      --surface: #0f0f1a;
+      --surface2: #161624;
+      --border: #252535;
+      --accent: #00ff88;
+      --purple: #7c5cff;
+      --text: #f0f0f8;
+      --text2: #8888aa;
+      --radius: 14px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem 4rem;
+    }
+
+    /* ── Header ── */
+    .header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: .45rem;
+      background: rgba(0,255,136,.08);
+      border: 1px solid rgba(0,255,136,.25);
+      color: var(--accent);
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      padding: .3rem .9rem;
+      border-radius: 99px;
+      margin-bottom: 1.2rem;
+      text-transform: uppercase;
+    }
+
+    .live-dot {
+      width: 7px; height: 7px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.8)} }
+
+    h1 {
+      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      font-weight: 800;
+      line-height: 1.2;
+      margin-bottom: .6rem;
+    }
+
+    h1 span { color: var(--accent); }
+
+    .subtitle {
+      color: var(--text2);
+      font-size: .95rem;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    .endpoint-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      background: rgba(124,92,255,.1);
+      border: 1px solid rgba(124,92,255,.3);
+      border-radius: 99px;
+      padding: .35rem 1rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .68rem;
+      color: #a590ff;
+      margin-top: 1rem;
+      cursor: pointer;
+      transition: background .2s;
+    }
+
+    .endpoint-pill:hover { background: rgba(124,92,255,.18); }
+
+    /* ── Main layout ── */
+    .main {
+      width: 100%;
+      max-width: 860px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (max-width: 640px) { .main { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+    }
+
+    .card-label {
+      font-size: .68rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      color: var(--text2);
+      text-transform: uppercase;
+      margin-bottom: 1rem;
+    }
+
+    /* ── Upload zone ── */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      min-height: 240px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: .7rem;
+      cursor: pointer;
+      transition: all .2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .upload-zone:hover, .upload-zone.drag {
+      border-color: var(--purple);
+      background: rgba(124,92,255,.04);
+    }
+
+    .upload-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .upload-icon { font-size: 2.8rem; }
+    .upload-hint { color: var(--text2); font-size: .85rem; text-align: center; }
+    .upload-hint strong { color: var(--text); }
+
+    .preview-img {
+      width: 100%;
+      max-height: 240px;
+      object-fit: contain;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #000;
+      display: none;
+    }
+
+    /* ── Config inputs ── */
+    .field { margin-bottom: .9rem; }
+    .field label { display: block; font-size: .72rem; color: var(--text2); margin-bottom: .3rem; font-weight: 600; letter-spacing: .05em; }
+    .field input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .8rem;
+      padding: .6rem .9rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .field input:focus { border-color: var(--purple); }
+    .field input[readonly] { opacity: .6; cursor: default; }
+
+    /* ── Predict button ── */
+    .btn-predict {
+      width: 100%;
+      padding: .9rem;
+      background: linear-gradient(135deg, var(--purple), #5a3cff);
+      border: none;
+      border-radius: 10px;
+      color: #fff;
+      font-size: .95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all .2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: .6rem;
+      margin-top: 1rem;
+    }
+
+    .btn-predict:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(124,92,255,.35); }
+    .btn-predict:disabled { opacity: .5; cursor: not-allowed; transform: none !important; }
+
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2.5px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Results ── */
+    .results-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      grid-column: 1 / -1;
+    }
+
+    .results-empty {
+      text-align: center;
+      padding: 2rem;
+      color: var(--text2);
+      font-size: .9rem;
+    }
+
+    .pred-list { display: flex; flex-direction: column; gap: .8rem; }
+
+    .pred-item {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: .9rem 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      animation: fadeUp .3s ease both;
+    }
+
+    @keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+
+    .pred-rank {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(124,92,255,.15);
+      border: 1px solid rgba(124,92,255,.3);
+      color: var(--purple);
+      font-size: .75rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .pred-label { flex: 1; font-weight: 600; font-size: .95rem; text-transform: capitalize; }
+
+    .pred-bar-wrap { width: 120px; }
+    .pred-bar {
+      height: 5px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 3px;
+    }
+    .pred-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      background: linear-gradient(90deg, var(--purple), var(--accent));
+      transition: width .8s cubic-bezier(.22,1,.36,1);
+    }
+    .pred-bar-label { font-size: .7rem; color: var(--text2); text-align: right; }
+
+    .pred-conf {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .9rem;
+      font-weight: 700;
+      color: var(--accent);
+      min-width: 3.5rem;
+      text-align: right;
+    }
+
+    /* ── Meta row ── */
+    .meta-bar {
+      display: flex;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+      margin-top: 1rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      font-size: .75rem;
+      color: var(--text2);
+    }
+    .meta-bar strong { color: var(--text); }
+
+    /* ── Error ── */
+    .error-box {
+      background: rgba(255,80,80,.08);
+      border: 1px solid rgba(255,80,80,.3);
+      color: #ff8080;
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+      font-size: .85rem;
+      display: none;
+      grid-column: 1 / -1;
+    }
+
+    /* ── Raw JSON toggle ── */
+    .json-toggle {
+      font-size: .72rem;
+      color: var(--text2);
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: .25rem .6rem;
+      cursor: pointer;
+      margin-top: .8rem;
+    }
+
+    .json-box {
+      background: #050508;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: .9rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .72rem;
+      color: #88ffcc;
+      overflow-x: auto;
+      max-height: 220px;
+      overflow-y: auto;
+      margin-top: .6rem;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="live-badge"><span class="live-dot"></span> Live Cloud API</div>
+    <h1>Vision<span>AI</span> Object Detection</h1>
+    <p class="subtitle">Upload any image — get real-time bounding box predictions from your trained cloud model</p>
+    <div class="endpoint-pill" onclick="copyEndpoint()" title="Click to copy">
+      ☁️ https://vision-ai-predict-905010026783.us-central1.run.app
+    </div>
+    <div id="copyMsg" style="font-size:.72rem;color:var(--accent);margin-top:.4rem;opacity:0;transition:opacity .3s">Copied!</div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="main">
+
+    <!-- Upload panel -->
+    <div class="card">
+      <div class="card-label">Upload Image</div>
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept="image/*" onchange="onFileSelect(this)" />
+        <div class="upload-icon">📷</div>
+        <div class="upload-hint"><strong>Click or drag</strong> an image here<br/><small style="color:var(--text2)">JPG · PNG · WebP supported</small></div>
+      </div>
+      <img id="previewImg" class="preview-img" alt="Preview" />
+    </div>
+
+    <!-- Config panel -->
+    <div class="card">
+      <div class="card-label">Configuration</div>
+
+      <div class="field">
+        <label>Cloud Endpoint</label>
+        <input type="text" id="backendUrl" value="https://vision-ai-predict-905010026783.us-central1.run.app" readonly />
+      </div>
+
+      <div class="field">
+        <label>Project ID <span style="color:var(--text2);font-weight:400">(from your Deploy tab)</span></label>
+        <input type="text" id="projectId" placeholder="e.g. local_mojvocwa" />
+      </div>
+
+      <div class="field">
+        <label>API Key <span style="color:var(--text2);font-weight:400">(from your Deploy tab)</span></label>
+        <input type="text" id="apiKey" placeholder="mvai_..." />
+      </div>
+
+      <div class="field">
+        <label>Your Classes <span style="color:var(--accent);font-weight:500">← important</span></label>
+        <input type="text" id="classes" placeholder="e.g. rice, chicken, salad" />
+        <div style="font-size:.68rem;color:var(--text2);margin-top:.3rem">Enter the class names you annotated, comma-separated</div>
+      </div>
+
+      <div class="field">
+        <label>Confidence Threshold</label>
+        <input type="number" id="confidence" value="0.4" min="0.1" max="1.0" step="0.05" style="max-width:100px" />
+      </div>
+
+      <button class="btn-predict" id="predictBtn" onclick="runPredict()" disabled>
+        ▶ Run Prediction
+      </button>
+    </div>
+
+    <!-- Error box -->
+    <div class="error-box" id="errorBox"></div>
+
+    <!-- Results -->
+    <div class="results-card" id="resultsCard">
+      <div class="card-label">Detection Results</div>
+      <div class="results-empty" id="emptyState">
+        Upload an image and click <strong>Run Prediction</strong> to see detected objects
+      </div>
+      <div class="pred-list" id="predList" style="display:none"></div>
+      <div class="meta-bar" id="metaBar" style="display:none"></div>
+      <div style="display:none" id="jsonSection">
+        <button class="json-toggle" onclick="toggleJson()">{ } Show Raw JSON</button>
+        <div class="json-box" id="jsonBox"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const CLOUD_URL = 'https://vision-ai-predict-905010026783.us-central1.run.app'
+    let selectedFile = null
+
+    // ── Auto-fill from Deploy page's localStorage ──
+    window.addEventListener('DOMContentLoaded', () => {
+      const pid     = localStorage.getItem('vision_cloud_project_id') || ''
+      const key     = localStorage.getItem('vision_cloud_api_key') || ''
+      const classes = localStorage.getItem('vision_cloud_classes') || ''
+      if (pid)     document.getElementById('projectId').value = pid
+      if (key)     document.getElementById('apiKey').value = key
+      if (classes) document.getElementById('classes').value = classes
+      if (pid) document.getElementById('predictBtn').disabled = false
+    })
+
+    // ── Drag & Drop ──
+    const zone = document.getElementById('uploadZone')
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag') })
+    zone.addEventListener('dragleave', () => zone.classList.remove('drag'))
+    zone.addEventListener('drop', e => {
+      e.preventDefault()
+      zone.classList.remove('drag')
+      const file = e.dataTransfer.files[0]
+      if (file && file.type.startsWith('image/')) loadFile(file)
+    })
+
+    function onFileSelect(input) {
+      const file = input.files[0]
+      if (file) loadFile(file)
+    }
+
+    function loadFile(file) {
+      selectedFile = file
+      const reader = new FileReader()
+      reader.onload = e => {
+        const img = document.getElementById('previewImg')
+        img.src = e.target.result
+        img.style.display = 'block'
+        zone.querySelector('.upload-icon').textContent = '✅'
+        zone.querySelector('.upload-hint').innerHTML =
+          `<strong>${file.name}</strong><br/><small>${(file.size/1024).toFixed(1)} KB</small>`
+        document.getElementById('predictBtn').disabled = false
+      }
+      reader.readAsDataURL(file)
+    }
+
+    async function runPredict() {
+      const btn = document.getElementById('predictBtn')
+      const errorBox = document.getElementById('errorBox')
+      errorBox.style.display = 'none'
+
+      const projectId  = document.getElementById('projectId').value.trim()
+      const apiKey     = document.getElementById('apiKey').value.trim()
+      const classesRaw = document.getElementById('classes').value.trim()
+      const confidence = document.getElementById('confidence').value || '0.4'
+      const classes    = classesRaw ? classesRaw.split(',').map(s => s.trim()).filter(Boolean) : ['object']
+
+      if (!selectedFile) { showError('Please upload an image first.'); return }
+      if (!projectId)    { showError('Please enter your Project ID from the Deploy tab.'); return }
+
+      btn.disabled = true
+      btn.innerHTML = '<div class="spinner"></div> Running inference...'
+
+      try {
+        // Step 1: Register project with class names so API knows what to return
+        if (classes.length > 0 && classes[0] !== 'object') {
+          await fetch(`${CLOUD_URL}/register`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              api_key: apiKey || `demo_${projectId}`,
+              project_id: projectId,
+              project_name: projectId,
+              classes: classes,
+              base_model: 'yolov8n',
+              version: 'v1'
+            })
+          })
+        }
+
+        // Step 2: Run prediction
+        const form = new FormData()
+        form.append('file', selectedFile)
+
+        const headers = {}
+        if (apiKey) headers['x-api-key'] = apiKey
+
+        const res = await fetch(
+          `${CLOUD_URL}/predict/${projectId}?confidence=${confidence}`,
+          { method: 'POST', headers, body: form }
+        )
+
+        if (!res.ok) {
+          const err = await res.text()
+          throw new Error(`${res.status}: ${err}`)
+        }
+
+        const data = await res.json()
+        renderResults(data)
+
+      } catch (e) {
+        showError(`Prediction failed: ${e.message}`)
+      } finally {
+        btn.disabled = false
+        btn.innerHTML = '▶ Run Prediction'
+      }
+    }
+
+    function renderResults(data) {
+      const emptyState = document.getElementById('emptyState')
+      const predList   = document.getElementById('predList')
+      const metaBar    = document.getElementById('metaBar')
+      const jsonSection = document.getElementById('jsonSection')
+      const jsonBox    = document.getElementById('jsonBox')
+
+      emptyState.style.display = 'none'
+      predList.innerHTML = ''
+
+      const preds = data.predictions || []
+
+      if (preds.length === 0) {
+        emptyState.textContent = 'No objects detected above the confidence threshold. Try lowering it.'
+        emptyState.style.display = 'block'
+        return
+      }
+
+      predList.style.display = 'flex'
+      preds.forEach((p, i) => {
+        const conf = (p.confidence * 100).toFixed(1)
+        const item = document.createElement('div')
+        item.className = 'pred-item'
+        item.style.animationDelay = `${i * 60}ms`
+        item.innerHTML = `
+          <div class="pred-rank">${i + 1}</div>
+          <div class="pred-label">${p.label}</div>
+          <div class="pred-bar-wrap">
+            <div class="pred-bar">
+              <div class="pred-bar-fill" style="width:0%" data-width="${conf}%"></div>
+            </div>
+            <div class="pred-bar-label">${conf}%</div>
+          </div>
+          <div class="pred-conf">${conf}%</div>
+        `
+        predList.appendChild(item)
+        // Animate bar after render
+        setTimeout(() => {
+          item.querySelector('.pred-bar-fill').style.width = conf + '%'
+        }, 50 + i * 60)
+      })
+
+      metaBar.style.display = 'flex'
+      metaBar.innerHTML = `
+        <span>🎯 <strong>${preds.length}</strong> object${preds.length !== 1 ? 's' : ''} detected</span>
+        <span>⚡ <strong>${data.inference_time_ms}ms</strong> inference</span>
+        <span>🤖 <strong>${data.model_version || 'v1'}</strong> · ${data.base_model || 'yolov8n'}</span>
+        <span>🖼️ <strong>${data.image?.size_kb || 0} KB</strong></span>
+        <span>☁️ <strong>Cloud Run</strong></span>
+      `
+
+      jsonSection.style.display = 'block'
+      jsonBox.textContent = JSON.stringify(data, null, 2)
+    }
+
+    function toggleJson() {
+      const box = document.getElementById('jsonBox')
+      const btn = document.querySelector('.json-toggle')
+      if (box.style.display === 'none') {
+        box.style.display = 'block'
+        btn.textContent = '{ } Hide Raw JSON'
+      } else {
+        box.style.display = 'none'
+        btn.textContent = '{ } Show Raw JSON'
+      }
+    }
+
+    function showError(msg) {
+      const box = document.getElementById('errorBox')
+      box.textContent = msg
+      box.style.display = 'block'
+    }
+
+    function copyEndpoint() {
+      navigator.clipboard.writeText(CLOUD_URL)
+      const msg = document.getElementById('copyMsg')
+      msg.style.opacity = '1'
+      setTimeout(() => msg.style.opacity = '0', 2000)
+    }
+  </script>
+</body>
+</html>

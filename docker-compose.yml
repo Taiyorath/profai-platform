@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - VOICE_SERVER_URL=${VOICE_SERVER_URL}
+      - PORT=8000
+      - ENV=dev
+    volumes:
+      - ./backend/uploads:/app/uploads
+      - ./backend/chroma_db:/app/chroma_db
+    depends_on:
+      - voice-server
+    networks:
+      - profai-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_BACKEND_URL=http://localhost:8000
+    networks:
+      - profai-network
+
+  voice-server:
+    image: python:3.10-slim
+    working_dir: /app
+    command: python voice_server.py
+    ports:
+      - "5000:5000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./colab:/app
+    networks:
+      - profai-network
+
+networks:
+  profai-network:
+    driver: bridge

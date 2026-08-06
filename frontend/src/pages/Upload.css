@@ -1,0 +1,94 @@
+.upload-zone {
+  border: 1px dashed var(--border2);
+  border-radius: var(--radius-lg);
+  padding: 3rem;
+  text-align: center;
+  margin-bottom: 1.5rem;
+  transition: all .2s;
+  cursor: pointer;
+}
+.upload-zone:hover, .upload-zone.dragover {
+  border-color: var(--text);
+  background: var(--accent-dim);
+}
+.upload-zone-icon { font-size: 2rem; margin-bottom: .8rem; color: var(--text3); }
+.upload-zone-title { font-size: .85rem; font-weight: 600; letter-spacing: .06em; color: var(--text2); }
+.upload-zone-sub { font-size: .75rem; color: var(--text3); margin-top: .4rem; }
+
+.dataset-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+.split-tabs { display: flex; gap: .4rem; }
+.split-tab {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text3);
+  padding: .35rem .8rem;
+  border-radius: var(--radius);
+  font-family: var(--font);
+  font-size: .75rem;
+  cursor: pointer;
+  transition: all .15s;
+}
+.split-tab.active { border-color: var(--text); color: var(--text); background: var(--accent-dim); }
+
+.dataset-stats-inline { display: flex; gap: 1rem; font-size: .75rem; color: var(--text3); }
+.stat-inline { display: flex; align-items: center; gap: .4rem; }
+.dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+.dot-green { background: #00cc66; }
+.dot-grey { background: #444; }
+
+.image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: .7rem;
+}
+.img-thumb {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  position: relative;
+  aspect-ratio: 1;
+  cursor: pointer;
+  transition: border-color .15s;
+}
+.img-thumb:hover { border-color: var(--border2); }
+.img-labeled {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #00cc66;
+}
+.img-index {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  font-size: .65rem;
+  font-family: var(--mono);
+  color: var(--text2);
+  background: rgba(0,0,0,.6);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #111;
+  border: 1px solid #333;
+  color: #fff;
+  padding: .6rem 1.4rem;
+  border-radius: 6px;
+  font-size: .8rem;
+  z-index: 999;
+  animation: fadeIn .2s ease;
+}
+@keyframes fadeIn { from { opacity: 0; transform: translateX(-50%) translateY(10px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
