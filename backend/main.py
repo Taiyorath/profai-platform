@@ -88,15 +88,9 @@ app = FastAPI(
 # CORS configuration for local development and production
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5896",
-        "http://localhost:5897",
-        "http://localhost:5173",
-        "http://localhost:3000",
-        "http://localhost:6060"
-    ],
-    allow_origin_regex=r"https://.*\.vercel\.app",
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_origin_regex=r".*",
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"]
 )
@@ -1006,6 +1000,7 @@ async def vision_train_start(project_id: str, req: TrainRequest):
 
     return StreamingResponse(sse_stream(), media_type="text/event-stream")
 
+@app.post("/register")
 @app.post("/api/vision/register")
 async def vision_register(req: VisionRegisterRequest):
     """Register vision project (called by Deploy page or after training)."""
