@@ -122,7 +122,7 @@ export default function Annotate() {
 
       // Also sync annotations to backend for real YOLO training
       try {
-        const BACKEND = import.meta.env.VITE_BACKEND_URL || 'https://profai-platform.onrender.com'
+        const BACKEND = import.meta.env.VITE_BACKEND_URL || (typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 'http://localhost:8000' : 'https://profai-platform.onrender.com')
         const classes: string[] = JSON.parse(localStorage.getItem('vision_project_meta') || '{}').classes || []
         // Convert pixel boxes to normalized coordinates
         const stageW = 640, stageH = 640

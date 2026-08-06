@@ -4,7 +4,7 @@ import { useImages } from '../hooks/useVisionData'
 import { getProjectImages } from '../utils/imageStore'
 import './Train.css'
 
-const BACKEND = import.meta.env.VITE_BACKEND_URL || 'https://profai-platform.onrender.com'
+const BACKEND = import.meta.env.VITE_BACKEND_URL || (typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 'http://localhost:8000' : 'https://profai-platform.onrender.com')
 
 function getActiveProject() { return localStorage.getItem('vision_selected_project') || null }
 function getProjectMeta() {

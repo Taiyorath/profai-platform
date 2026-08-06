@@ -185,7 +185,7 @@ export default function Upload() {
 
         // 2. Sync to backend for real training
         try {
-          const BACKEND = import.meta.env.VITE_BACKEND_URL || 'https://profai-platform.onrender.com'
+          const BACKEND = import.meta.env.VITE_BACKEND_URL || (typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 'http://localhost:8000' : 'https://profai-platform.onrender.com')
           const formData = new FormData()
           formData.append('file', file, imageId + '.' + (file.name.split('.').pop() || 'jpg'))
           await fetch(`${BACKEND}/api/vision/images/${projectId}`, {
