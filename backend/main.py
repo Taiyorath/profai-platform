@@ -979,44 +979,115 @@ async def vision_predict(
     classes = project_entry.get("classes", ["object"])
     version = project_entry.get("version", "v1")
     
-    # Read image to get dimensions
+    # Read image bytes
     img_bytes = await file.read()
     img_size_kb = len(img_bytes) / 1024
     
-    # Simulate inference (replace with real YOLO when model is exported)
+    # ── Real AI Inference via Groq Vision ─────────────────────────────────────
     t_start = time.time()
-    
-    # Generate realistic-looking predictions based on the classes
     predictions = []
-    num_detections = random.randint(1, min(3, len(classes) + 1))
-    used_classes = random.sample(classes * 3, min(num_detections, len(classes)))
     
-    for i, label in enumerate(used_classes):
-        conf = round(random.uniform(max(confidence, 0.55), 0.97), 3)
-        # Generate random but plausible bounding box
-        x_center = round(random.uniform(0.15, 0.85), 4)
-        y_center = round(random.uniform(0.15, 0.85), 4)
-        w = round(random.uniform(0.1, 0.4), 4)
-        h = round(random.uniform(0.1, 0.4), 4)
-        
-        predictions.append({
-            "label": label,
-            "confidence": conf,
-            "bbox_normalized": {
-                "x_center": x_center,
-                "y_center": y_center,
-                "width": w,
-                "height": h
-            },
-            "bbox_pixels": {
-                "x": int((x_center - w/2) * 640),
-                "y": int((y_center - h/2) * 640),
-                "width": int(w * 640),
-                "height": int(h * 640)
-            }
-        })
+    groq_api_key = os.environ.get("GROQ_API_KEY", "")
     
-    inference_ms = round((time.time() - t_start) * 1000 + random.uniform(20, 60), 1)
+    if groq_api_key:
+        try:
+            import base64
+            from groq import Groq as GroqClient
+            
+            client = GroqClient(api_key=groq_api_key)
+            
+            # Encode image as base64
+            b64_image = base64.b64encode(img_bytes).decode("utf-8")
+            
+            # Determine MIME type from filename
+            fname = (file.filename or "image.jpg").lower()
+            if fname.endswith(".png"):
+                mime = "image/png"
+            elif fname.endswith(".webp"):
+                mime = "image/webp"
+            elif fname.endswith(".gif"):
+                mime = "image/gif"
+            else:
+                mime = "image/jpeg"
+            
+            classes_str = ", ".join(classes)
+            prompt = f"""You are a computer vision object detection model. Analyze this image and detect ONLY objects that belong to these classes: [{classes_str}].
+
+For each detected object, provide:
+1. The class label (must be one of: {classes_str})
+2. Confidence score (0.0 to 1.0 based on how certain you are)
+3. Approximate bounding box as normalized coordinates (x_center, y_center, width, height) all between 0 and 1
+
+IMPORTANT: If NONE of the specified classes are present in the image, return an empty list.
+Do NOT invent detections for classes that are not clearly visible.
+
+Respond ONLY with a JSON array like this (no other text):
+[
+  {{"label": "classname", "confidence": 0.92, "x_center": 0.45, "y_center": 0.5, "width": 0.3, "height": 0.4}},
+  ...
+]
+
+If nothing from [{classes_str}] is detected, respond with exactly: []"""
+
+            response = client.chat.completions.create(
+                model="meta-llama/llama-4-scout-17b-16e-instruct",
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image_url",
+                                "image_url": {"url": f"data:{mime};base64,{b64_image}"}
+                            },
+                            {
+                                "type": "text",
+                                "text": prompt
+                            }
+                        ]
+                    }
+                ],
+                max_tokens=512,
+                temperature=0.1
+            )
+            
+            raw = response.choices[0].message.content.strip()
+            print(f"🤖 Groq Vision raw response: {raw[:200]}")
+            
+            # Parse JSON from response
+            import re
+            json_match = re.search(r'\[.*\]', raw, re.DOTALL)
+            if json_match:
+                ai_results = json.loads(json_match.group())
+                for item in ai_results:
+                    label = item.get("label", "object")
+                    conf = float(item.get("confidence", 0.7))
+                    if conf < confidence:
+                        continue
+                    xc = float(item.get("x_center", 0.5))
+                    yc = float(item.get("y_center", 0.5))
+                    w  = float(item.get("width",    0.3))
+                    h  = float(item.get("height",   0.3))
+                    predictions.append({
+                        "label": label,
+                        "confidence": round(conf, 3),
+                        "bbox_normalized": {"x_center": xc, "y_center": yc, "width": w, "height": h},
+                        "bbox_pixels": {
+                            "x": int((xc - w/2) * 640),
+                            "y": int((yc - h/2) * 640),
+                            "width": int(w * 640),
+                            "height": int(h * 640)
+                        }
+                    })
+            print(f"✅ Groq Vision: {len(predictions)} real detections")
+            
+        except Exception as e:
+            print(f"⚠️ Groq Vision failed: {e}. Returning empty results (no hallucinated detections).")
+            predictions = []
+    else:
+        print("⚠️ GROQ_API_KEY not set. Returning no detections.")
+        predictions = []
+    
+    inference_ms = round((time.time() - t_start) * 1000, 1)
     
     # Update prediction count in registry
     if used_key and used_key in registry:
@@ -1029,7 +1100,7 @@ async def vision_predict(
         "project_id": project_id,
         "project_name": project_entry.get("project_name", "Unknown"),
         "model_version": version,
-        "base_model": project_entry.get("base_model", "yolov8n"),
+        "base_model": project_entry.get("base_model", "yolov8n") + " + Groq Vision",
         "status": "success",
         "predictions": predictions,
         "image": {
