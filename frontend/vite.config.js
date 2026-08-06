@@ -6,10 +6,7 @@ export default defineConfig({
   server: {
     port: 5896,
     host: true,
-    cors: true,
-    hmr: {
-      port: 5896
-    }
+    cors: true
   },
   build: {
     outDir: 'dist',
