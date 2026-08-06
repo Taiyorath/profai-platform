@@ -11,8 +11,15 @@ from langchain_community.vectorstores import Chroma
 from langchain_community.embeddings import SentenceTransformerEmbeddings
 from langchain_core.documents import Document
 
-# Initialize embeddings model once
-embeddings = SentenceTransformerEmbeddings(model_name="all-MiniLM-L6-v2")
+# Lazy-loaded embeddings model to save RAM on startup
+_embeddings_instance = None
+
+def _get_embeddings():
+    global _embeddings_instance
+    if _embeddings_instance is None:
+        print("🧠 Loading SentenceTransformerEmbeddings into RAM...")
+        _embeddings_instance = SentenceTransformerEmbeddings(model_name="all-MiniLM-L6-v2")
+    return _embeddings_instance
 
 
 def _fix_spaced_text(text: str) -> str:
@@ -116,7 +123,7 @@ def process_pdf(pdf_path: str, session_id: str):
 
         vectorstore = Chroma.from_documents(
             valid_chunks,
-            embeddings,
+            _get_embeddings(),
             collection_name=f"session_{session_id}",
             persist_directory="./chroma_db"
         )
@@ -143,7 +150,7 @@ def retrieve_context(query: str, session_id: str, k: int = 8) -> str:
     try:
         vectorstore = Chroma(
             collection_name=f"session_{session_id}",
-            embedding_function=embeddings,
+            embedding_function=_get_embeddings(),
             persist_directory="./chroma_db"
         )
 
@@ -176,7 +183,7 @@ def cleanup_session(session_id: str):
     try:
         client = Chroma(
             collection_name=f"session_{session_id}",
-            embedding_function=embeddings,
+            embedding_function=_get_embeddings(),
             persist_directory="./chroma_db"
         )
         client.delete_collection()
