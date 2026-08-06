@@ -1,57 +1,26 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  db, auth,
-  collection, doc, addDoc, deleteDoc, onSnapshot,
-  query, where, serverTimestamp, updateDoc, getDoc
-} from '../firebase'
-import { signInAnonymously } from 'firebase/auth'
-import { saveImage, getProjectImages } from '../utils/imageStore'
+import { saveImage, getProjectImages, deleteImage } from '../utils/imageStore'
 import './Upload.css'
+
+const BACKEND = import.meta.env.VITE_BACKEND_URL || (typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 'http://localhost:8000' : 'https://profai-platform.onrender.com')
 
 interface VisionImage {
   id: string;
-  project_id: string;
-  owner_id: string;
+  project_id?: string;
   filename: string;
   dataUrl: string;
-  width: number;
-  height: number;
-  split: string;
-  annotated: boolean;
-  annotation_count: number;
-  created_at?: any;
+  width?: number;
+  height?: number;
+  split?: string;
+  annotated?: boolean;
+  annotation_count?: number;
   createdAt?: number;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 function getActiveProject() {
   return localStorage.getItem('vision_selected_project') || null
-}
-
-/** Ensure the user is signed in (anonymous) before doing any Firestore write */
-async function ensureAuth() {
-  if (auth.currentUser) return auth.currentUser
-  
-  if (auth.currentUser) {
-    return auth.currentUser
-  }
-  
-  // Try real Firebase Auth first
-  try {
-    const cred = await signInAnonymously(auth)
-    return cred.user
-  } catch (e: any) {
-    console.warn('Firebase Anonymous Auth is disabled in console. Falling back to local mode.', e.message)
-    
-    // Create a persistent local user ID for this browser session
-    let localId = localStorage.getItem('vision_local_uid')
-    if (!localId) {
-      localId = 'local_' + Math.random().toString(36).slice(2, 11)
-      localStorage.setItem('vision_local_uid', localId)
-    }
-    return { uid: localId, isAnonymous: true, displayName: 'Local User' }
-  }
 }
 
 /** Compress an image file → base64 data URL (max 640px, ~80% JPEG quality) */
@@ -101,58 +70,33 @@ export default function Upload() {
 
   const showToast = (msg: string, dur = 3000) => { setToast(msg); setTimeout(() => setToast(''), dur) }
 
-  // ── Real-time listener on Firestore images + Local Merge ──────────────────
-  useEffect(() => {
+  // ── Load images from IndexedDB ──────────────────────────────────────────
+  const reloadImages = useCallback(async () => {
     if (!projectId) { setLoading(false); return }
-    
-    let fbImages = []
-    let localImages = []
-
-    const updateCombined = () => {
-      // Merge by ID, prefer Firebase version if same ID exists
-      const merged: VisionImage[] = [...fbImages]
-      localImages.forEach((li: VisionImage) => {
-        if (!merged.find(fi => fi.id === li.id)) merged.push(li)
+    setLoading(true)
+    try {
+      const imgs = await getProjectImages(projectId)
+      // Enrich with annotation info from localStorage
+      const enriched = imgs.map((img: any) => {
+        const annRaw = localStorage.getItem(`vision_ann_${img.id}`)
+        const boxes = annRaw ? JSON.parse(annRaw) : (img.annotations || [])
+        return {
+          ...img,
+          annotated: boxes && boxes.length > 0,
+          annotation_count: boxes ? boxes.length : 0,
+        }
       })
-      merged.sort((a, b) => {
-        const timeA = a.created_at?.seconds ? a.created_at.seconds * 1000 : (a.createdAt || 0)
-        const timeB = b.created_at?.seconds ? b.created_at.seconds * 1000 : (b.createdAt || 0)
-        return timeB - timeA
-      })
-      setImages(merged)
-      setLoading(false)
+      enriched.sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0))
+      setImages(enriched)
+    } catch (e) {
+      console.error('Failed to load images:', e)
     }
-
-    // Load Local
-    getProjectImages(projectId).then(imgs => {
-      localImages = imgs
-      updateCombined()
-    })
-
-    // Listen Firebase
-    let snapUnsub: (() => void) | null = null
-    const authUnsub = auth.onAuthStateChanged((user) => {
-      if (snapUnsub) { snapUnsub(); snapUnsub = null }
-      if (!user) { updateCombined(); return }
-
-      if (!projectId) return
-      const q = query(collection(db, 'vision_images'), where('project_id', '==', projectId))
-      snapUnsub = onSnapshot(q, (snap) => {
-        fbImages = snap.docs.map(d => ({ id: d.id, ...d.data() } as VisionImage))
-        updateCombined()
-      }, (err) => {
-        console.warn('Firebase images restricted:', err.message)
-        updateCombined()
-      })
-    })
-
-    return () => {
-      authUnsub()
-      if (snapUnsub) snapUnsub()
-    }
+    setLoading(false)
   }, [projectId])
 
-  // ── Upload handler (compress → Firestore) ─────────────────────────────────
+  useEffect(() => { reloadImages() }, [reloadImages])
+
+  // ── Upload handler ─────────────────────────────────────────────────────
   const handleFiles = useCallback(async (files: FileList | File[]) => {
     if (!files || !files.length || !projectId) return
     const valid = Array.from(files).filter(f => f.type.startsWith('image/'))
@@ -161,31 +105,22 @@ export default function Upload() {
     setUploading(true)
     setUploadQueue(valid.map(f => ({ name: f.name, progress: 0 })))
 
-    // ← KEY FIX: wait for anonymous auth before ANY Firestore write
-    const user = await ensureAuth()
-    if (!user) {
-      showToast('Auth failed — please refresh and try again')
-      setUploading(false)
-      setUploadQueue([])
-      return
-    }
-
     let saved = 0
     for (let i = 0; i < valid.length; i++) {
       const file = valid[i]
       try {
         setUploadQueue(prev => prev.map((q, idx) => idx === i ? { ...q, progress: 20 } : q))
         const { dataUrl, width, height } = await compressImage(file)
-        setUploadQueue(prev => prev.map((q, idx) => idx === i ? { ...q, progress: 70 } : q))
+        setUploadQueue(prev => prev.map((q, idx) => idx === i ? { ...q, progress: 60 } : q))
 
         const imageId = `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
 
-        // 1. Always save Locally (IndexedDB) as fallback
+        // 1. Save to IndexedDB (always, local-first)
         await saveImage(imageId, file, projectId)
+        setUploadQueue(prev => prev.map((q, idx) => idx === i ? { ...q, progress: 80 } : q))
 
-        // 2. Sync to backend for real training
+        // 2. Sync to backend (MongoDB GridFS) — non-blocking
         try {
-          const BACKEND = import.meta.env.VITE_BACKEND_URL || (typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 'http://localhost:8000' : 'https://profai-platform.onrender.com')
           const formData = new FormData()
           formData.append('file', file, imageId + '.' + (file.name.split('.').pop() || 'jpg'))
           await fetch(`${BACKEND}/api/vision/images/${projectId}`, {
@@ -197,19 +132,17 @@ export default function Upload() {
         }
 
         // 3. Update local project stats
-        if (projectId) {
-          try {
-            const meta = JSON.parse(localStorage.getItem('vision_project_meta') || '{}')
-            meta.stats = meta.stats || {}
-            meta.stats.total_images = (meta.stats.total_images || 0) + 1
-            localStorage.setItem('vision_project_meta', JSON.stringify(meta))
-          } catch (e) {}
-        }
+        try {
+          const meta = JSON.parse(localStorage.getItem('vision_project_meta') || '{}')
+          meta.stats = meta.stats || {}
+          meta.stats.total_images = (meta.stats.total_images || 0) + 1
+          localStorage.setItem('vision_project_meta', JSON.stringify(meta))
+        } catch (e) {}
 
         setUploadQueue(prev => prev.map((q, idx) => idx === i ? { ...q, progress: 100 } : q))
         saved++
 
-      } catch (e) {
+      } catch (e: any) {
         console.error('Upload error for', file.name, e)
         showToast(`Failed to upload ${file.name}: ${e.message}`)
       }
@@ -217,9 +150,11 @@ export default function Upload() {
 
     setUploadQueue([])
     setUploading(false)
-    if (saved > 0) showToast(`✓ ${saved} image${saved > 1 ? 's' : ''} uploaded to Firebase!`)
-  }, [projectId])
-
+    if (saved > 0) {
+      showToast(`✓ ${saved} image${saved > 1 ? 's' : ''} saved to backend!`)
+      await reloadImages()
+    }
+  }, [projectId, reloadImages])
 
   // ── Webcam ─────────────────────────────────────────────────────────────────
   const openWebcam = async () => {
@@ -232,7 +167,7 @@ export default function Upload() {
 
   const closeWebcam = () => {
     if (videoRef.current?.srcObject)
-      videoRef.current.srcObject.getTracks().forEach(t => t.stop())
+      (videoRef.current.srcObject as MediaStream).getTracks().forEach(t => t.stop())
     setWebcamOpen(false)
   }
 
@@ -256,33 +191,49 @@ export default function Upload() {
     if (!img.id) return
     setDeletingId(img.id)
     try {
-      await deleteDoc(doc(db, 'vision_images', img.id))
-      if (projectId) {
-        const projRef = doc(db, 'vision_projects', projectId)
-        const projSnap = await getDoc(projRef)
-        if (projSnap.exists()) {
-          const stats = projSnap.data().stats || {}
-          await updateDoc(projRef, { 'stats.total_images': Math.max(0, (stats.total_images || 1) - 1) })
-        }
+      // Delete from IndexedDB
+      if (typeof deleteImage === 'function') {
+        await deleteImage(img.id)
       }
+      // Remove annotation from localStorage
+      localStorage.removeItem(`vision_ann_${img.id}`)
+      // Update meta stats
+      try {
+        const meta = JSON.parse(localStorage.getItem('vision_project_meta') || '{}')
+        meta.stats = meta.stats || {}
+        meta.stats.total_images = Math.max(0, (meta.stats.total_images || 1) - 1)
+        localStorage.setItem('vision_project_meta', JSON.stringify(meta))
+      } catch (e) {}
       showToast('Image deleted')
-    } catch (e) { showToast('Delete failed: ' + e.message) }
+      await reloadImages()
+    } catch (e: any) { showToast('Delete failed: ' + e.message) }
     finally { setDeletingId(null) }
   }
 
-  const updateSplit = async (imageId: string, split: string) => {
-    try { await updateDoc(doc(db, 'vision_images', imageId), { split }) }
-    catch (e: any) { showToast('Failed to update split: ' + e.message) }
+  const updateSplit = (imageId: string, split: string) => {
+    // Store split in localStorage
+    try {
+      const splits = JSON.parse(localStorage.getItem('vision_splits') || '{}')
+      splits[imageId] = split
+      localStorage.setItem('vision_splits', JSON.stringify(splits))
+    } catch (e) {}
   }
 
   // ── Filtered view ──────────────────────────────────────────────────────────
-  const filtered = activeSplit === 'all' ? images : images.filter(i => i.split === activeSplit)
+  const getSplit = (id: string) => {
+    try {
+      const splits = JSON.parse(localStorage.getItem('vision_splits') || '{}')
+      return splits[id] || 'train'
+    } catch { return 'train' }
+  }
+
+  const filtered = activeSplit === 'all' ? images : images.filter(i => getSplit(i.id) === activeSplit)
   const labeled = images.filter(i => i.annotated).length
   const splitCounts = {
     all: images.length,
-    train: images.filter(i => i.split === 'train').length,
-    val: images.filter(i => i.split === 'val').length,
-    test: images.filter(i => i.split === 'test').length,
+    train: images.filter(i => getSplit(i.id) === 'train').length,
+    val: images.filter(i => getSplit(i.id) === 'val').length,
+    test: images.filter(i => getSplit(i.id) === 'test').length,
   }
 
   if (!projectId) {
@@ -313,13 +264,13 @@ export default function Upload() {
           >
             {uploading ? 'Uploading...' : '↑ Upload Images'}
           </button>
-          <input 
-            ref={fileRef} 
-            type="file" 
-            multiple 
-            accept="image/*" 
-            hidden 
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => e.target.files && handleFiles(e.target.files)} 
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            accept="image/*"
+            hidden
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => e.target.files && handleFiles(e.target.files)}
           />
         </div>
       </div>
@@ -350,7 +301,7 @@ export default function Upload() {
         style={{ cursor: uploading ? 'not-allowed' : 'pointer' }}
       >
         <div className="upload-zone-icon">{uploading ? '⟳' : '↑'}</div>
-        <div className="upload-zone-title">{uploading ? 'UPLOADING TO MONGODB...' : 'DROP IMAGES HERE'}</div>
+        <div className="upload-zone-title">{uploading ? 'UPLOADING TO BACKEND...' : 'DROP IMAGES HERE'}</div>
         <div className="upload-zone-sub">
           {uploading ? '' : 'JPG, PNG, WEBP · Auto-compressed · Saved to MongoDB'}
         </div>
@@ -365,7 +316,7 @@ export default function Upload() {
               className={`split-tab${activeSplit === s ? ' active' : ''}`}
               onClick={() => setActiveSplit(s)}
             >
-              {s.charAt(0).toUpperCase() + s.slice(1)} ({splitCounts[s]})
+              {s.charAt(0).toUpperCase() + s.slice(1)} ({splitCounts[s as keyof typeof splitCounts]})
             </button>
           ))}
         </div>
@@ -377,12 +328,12 @@ export default function Upload() {
 
       {/* Image grid */}
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text3)' }}>Loading from MongoDB...</div>
+        <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text3)' }}>Loading images...</div>
       ) : filtered.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '4rem', color: 'var(--text3)' }}>
           <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>📸</div>
           <div style={{ marginBottom: '.5rem' }}>No images yet.</div>
-          <div style={{ fontSize: '.8rem' }}>Drag & drop images above or click Upload.</div>
+          <div style={{ fontSize: '.8rem' }}>Drag &amp; drop images above or click Upload.</div>
         </div>
       ) : (
         <div className="image-grid">
@@ -404,7 +355,7 @@ export default function Upload() {
               }}
             >
               {img.annotated && <div className="img-labeled" title="Annotated" />}
-              {img.annotation_count > 0 && (
+              {img.annotation_count != null && img.annotation_count > 0 && (
                 <div style={{ position: 'absolute', top: 4, left: 4, background: 'rgba(0,255,136,0.85)', color: '#000', fontSize: '8px', padding: '1px 4px', borderRadius: 2, fontWeight: 700 }}>
                   {img.annotation_count}
                 </div>
@@ -421,7 +372,7 @@ export default function Upload() {
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                   <select
-                    value={img.split || 'train'}
+                    value={getSplit(img.id)}
                     onClick={(e: React.MouseEvent) => e.stopPropagation()}
                     onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { e.stopPropagation(); updateSplit(img.id, e.target.value) }}
                     style={{ background: 'rgba(0,0,0,.8)', border: '1px solid #444', color: '#ccc', fontSize: '9px', borderRadius: 2, padding: '1px 2px' }}

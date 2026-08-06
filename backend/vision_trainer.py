@@ -328,6 +328,13 @@ def predict_with_model(
         from PIL import Image
         import io
 
+        # Register pi-heif if available so iPhone HEIC images work
+        try:
+            from pi_heif import register_heif_opener
+            register_heif_opener()
+        except ImportError:
+            pass
+
         model = YOLO(str(tmp_model_path))
         img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
         img_w, img_h = img.size

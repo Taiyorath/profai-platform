@@ -350,7 +350,7 @@
     <h1>Vision<span>AI</span> Object Detection</h1>
     <p class="subtitle">Upload any image — get real-time bounding box predictions from your trained cloud model</p>
     <div class="endpoint-pill" id="endpointPill" onclick="copyEndpoint()" title="Click to copy">
-      ☁️ https://profai-platform.onrender.com
+      ☁️ <span id="pillUrl">https://profai-platform.onrender.com</span>
     </div>
     <div id="copyMsg" style="font-size:.72rem;color:var(--accent);margin-top:.4rem;opacity:0;transition:opacity .3s">Copied!</div>
   </div>
@@ -402,6 +402,7 @@
       <button class="btn-predict" id="predictBtn" onclick="runPredict()" disabled>
         ▶ Run Prediction
       </button>
+      <div style="margin-top:.5rem;font-size:.68rem;color:var(--text2)">ℹ️ Button activates as soon as you upload an image. Project ID is optional (auto-detected from classes).</div>
     </div>
 
     <!-- Error box -->
@@ -436,7 +437,16 @@
       if (key)     document.getElementById('apiKey').value = key
       if (classes) document.getElementById('classes').value = classes
       document.getElementById('backendUrl').value = CLOUD_URL
-      if (pid) document.getElementById('predictBtn').disabled = false
+      document.getElementById('pillUrl').textContent = CLOUD_URL
+      // Note: button is enabled as soon as image is loaded, not dependent on projectId
+    })
+
+    // ── Update endpoint pill when URL input changes ──
+    document.addEventListener('DOMContentLoaded', () => {
+      const urlInput = document.getElementById('backendUrl')
+      urlInput.addEventListener('input', () => {
+        document.getElementById('pillUrl').textContent = urlInput.value.trim() || CLOUD_URL
+      })
     })
 
     // ── Drag & Drop ──
@@ -465,6 +475,7 @@
         zone.querySelector('.upload-icon').textContent = '✅'
         zone.querySelector('.upload-hint').innerHTML =
           `<strong>${file.name}</strong><br/><small>${(file.size/1024).toFixed(1)} KB</small>`
+        // Enable button as soon as image is loaded (no projectId needed)
         document.getElementById('predictBtn').disabled = false
       }
       reader.readAsDataURL(file)
@@ -476,44 +487,54 @@
       errorBox.style.display = 'none'
 
       CLOUD_URL = document.getElementById('backendUrl').value.trim().replace(/\/$/, '')
+      document.getElementById('pillUrl').textContent = CLOUD_URL
       const projectId  = document.getElementById('projectId').value.trim()
       const apiKey     = document.getElementById('apiKey').value.trim()
       const classesRaw = document.getElementById('classes').value.trim()
       const confidence = document.getElementById('confidence').value || '0.4'
       const classes    = classesRaw ? classesRaw.split(',').map(s => s.trim()).filter(Boolean) : ['object']
+      // Use a default projectId if not provided
+      const effectiveProjectId = projectId || 'demo_project'
 
       if (!selectedFile) { showError('Please upload an image first.'); return }
-      if (!projectId)    { showError('Please enter your Project ID from the Deploy tab.'); return }
 
       btn.disabled = true
       btn.innerHTML = '<div class="spinner"></div> Running inference...'
 
       try {
         // Step 1: Register project with class names so API knows what to return
-        if (classes.length > 0 && classes[0] !== 'object') {
+        // This ensures the server knows which classes belong to this project
+        const demoKey = apiKey || `demo_${effectiveProjectId}`
+        try {
           await fetch(`${CLOUD_URL}/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              api_key: apiKey || `demo_${projectId}`,
-              project_id: projectId,
-              project_name: projectId,
+              api_key: demoKey,
+              project_id: effectiveProjectId,
+              project_name: effectiveProjectId,
               classes: classes,
               base_model: 'yolov8n',
               version: 'v1'
             })
           })
+        } catch(regErr) {
+          console.warn('Register failed (continuing anyway):', regErr)
         }
 
-        // Step 2: Run prediction
+        // Step 2: Run prediction — pass classes as query param so backend always uses them
         const form = new FormData()
         form.append('file', selectedFile)
 
         const headers = {}
         if (apiKey) headers['x-api-key'] = apiKey
 
+        // Build URL with classes query params so backend uses current class list
+        const classParams = classes.map(c => `classes=${encodeURIComponent(c)}`).join('&')
+        const predictUrl = `${CLOUD_URL}/predict/${effectiveProjectId}?confidence=${confidence}&${classParams}`
+
         const res = await fetch(
-          `${CLOUD_URL}/predict/${projectId}?confidence=${confidence}`,
+          predictUrl,
           { method: 'POST', headers, body: form }
         )
 

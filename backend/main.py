@@ -3,7 +3,7 @@ ProfAI Backend - FastAPI Server
 Main API orchestrating PDF processing, lecture generation, and voice synthesis.
 """
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, Body
+from fastapi import FastAPI, UploadFile, File, HTTPException, Body, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -1024,7 +1024,8 @@ async def vision_predict(
     project_id: str,
     file: UploadFile = File(...),
     confidence: float = 0.4,
-    x_api_key: Optional[str] = None
+    x_api_key: Optional[str] = None,
+    classes: Optional[List[str]] = Query(default=None)
 ):
     """
     REAL Vision AI Inference Endpoint.
@@ -1073,8 +1074,19 @@ async def vision_predict(
             "prediction_count": 0
         }
     
-    classes = project_entry.get("classes", ["object"])
+    classes_from_registry = project_entry.get("classes", ["object"])
     version = project_entry.get("version", "v1")
+    
+    # If caller passed explicit classes via query param, use those (demo page override)
+    if classes and len(classes) > 0:
+        classes_resolved = classes
+        # Also update the registry so future calls know the classes
+        if used_key and used_key in registry:
+            registry[used_key]["classes"] = classes_resolved
+            save_vision_registry(registry)
+    else:
+        classes_resolved = classes_from_registry
+
     
     # Read image bytes
     img_bytes = await file.read()
@@ -1087,7 +1099,7 @@ async def vision_predict(
 
     # ── PRIORITY 1: Use Real Trained YOLO Model if available ─────────────────
     if VISION_TRAINER_AVAILABLE and has_trained_model(project_id):
-        yolo_preds = predict_with_model(project_id, img_bytes, classes, confidence)
+        yolo_preds = predict_with_model(project_id, img_bytes, classes_resolved, confidence)
         if yolo_preds is not None:
             predictions = yolo_preds
             inference_source = "yolov8_trained"
@@ -1123,7 +1135,7 @@ async def vision_predict(
             else:
                 mime = "image/jpeg"
             
-            classes_str = ", ".join(classes)
+            classes_str = ", ".join(classes_resolved)
             prompt = f"""You are a computer vision object detection model. Analyze this image and detect ONLY objects that belong to these classes: [{classes_str}].
 
 For each detected object, provide:
@@ -1207,13 +1219,14 @@ If nothing from [{classes_str}] is detected, respond with exactly: []"""
         registry[used_key]["prediction_count"] = registry[used_key].get("prediction_count", 0) + 1
         save_vision_registry(registry)
     
-    print(f"🔍 Prediction: project={project_id}, classes={classes}, detections={len(predictions)}, {inference_ms}ms")
+    print(f"🔍 Prediction: project={project_id}, classes={classes_resolved}, detections={len(predictions)}, {inference_ms}ms")
     
     return {
         "project_id": project_id,
         "project_name": project_entry.get("project_name", "Unknown"),
         "model_version": version,
         "base_model": project_entry.get("base_model", "yolov8n") + (" (trained)" if inference_source == "yolov8_trained" else " + Groq Vision"),
+        "classes": classes_resolved,
         "status": "success",
         "predictions": predictions,
         "image": {
