@@ -1102,7 +1102,7 @@ async def vision_predict(
     if inference_source != "yolov8_trained":
         groq_api_key = os.environ.get("GROQ_API_KEY", "")
     
-    if groq_api_key:
+    if inference_source != "yolov8_trained" and groq_api_key:
         try:
             import base64
             from groq import Groq as GroqClient
@@ -1196,7 +1196,7 @@ If nothing from [{classes_str}] is detected, respond with exactly: []"""
         except Exception as e:
             print(f"⚠️ Groq Vision failed: {e}. Returning empty results (no hallucinated detections).")
             predictions = []
-    else:
+    elif inference_source != "yolov8_trained":
         print("⚠️ GROQ_API_KEY not set. Returning no detections.")
         predictions = []
     

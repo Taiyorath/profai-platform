@@ -7,7 +7,7 @@
     ],
     "base_model": "yolov8n",
     "version": "v1",
-    "registered_at": 1786011409,
-    "prediction_count": 0
+    "registered_at": 1786011593,
+    "prediction_count": 1
   }
 }
