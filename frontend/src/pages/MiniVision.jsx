@@ -22,11 +22,44 @@ function Sidebar({ onExit }) {
       padding: '1.5rem',
       height: '100%'
     }}>
+      <button 
+        onClick={onExit}
+        style={{
+          marginBottom: '1.5rem',
+          padding: '0.6rem 0.8rem',
+          background: 'rgba(255,255,255,0.03)',
+          border: '1px solid #333',
+          color: '#aaa',
+          borderRadius: '6px',
+          cursor: 'pointer',
+          textAlign: 'left',
+          transition: 'all 0.2s',
+          fontSize: '0.8rem',
+          letterSpacing: '0.05em',
+          textTransform: 'uppercase',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem'
+        }}
+        onMouseOver={(e) => {
+          e.currentTarget.style.borderColor = '#00F0FF';
+          e.currentTarget.style.color = '#00F0FF';
+          e.currentTarget.style.background = 'rgba(0,240,255,0.05)';
+        }}
+        onMouseOut={(e) => {
+          e.currentTarget.style.borderColor = '#333';
+          e.currentTarget.style.color = '#aaa';
+          e.currentTarget.style.background = 'rgba(255,255,255,0.03)';
+        }}
+      >
+        ← Back to Main Terminal
+      </button>
+
       <div style={{
         display: 'flex',
         alignItems: 'center',
         gap: '0.8rem',
-        marginBottom: '3rem',
+        marginBottom: '2rem',
         color: '#fff',
         fontWeight: 'bold',
         fontSize: '1.2rem'
@@ -94,34 +127,6 @@ function Sidebar({ onExit }) {
           Live Demo
         </a>
       </div>
-
-      <button 
-        onClick={onExit}
-        style={{
-          marginTop: 'auto',
-          padding: '0.8rem',
-          background: 'transparent',
-          border: '1px solid #333',
-          color: '#aaa',
-          borderRadius: '6px',
-          cursor: 'pointer',
-          textAlign: 'center',
-          transition: 'all 0.2s',
-          fontSize: '0.85rem',
-          letterSpacing: '0.05em',
-          textTransform: 'uppercase'
-        }}
-        onMouseOver={(e) => {
-          e.target.style.borderColor = '#00F0FF';
-          e.target.style.color = '#00F0FF';
-        }}
-        onMouseOut={(e) => {
-          e.target.style.borderColor = '#333';
-          e.target.style.color = '#aaa';
-        }}
-      >
-        ← Main Terminal
-      </button>
     </nav>
   )
 }
