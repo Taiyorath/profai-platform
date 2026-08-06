@@ -59,11 +59,11 @@ export default function Train() {
 
   // ── Step 1: Sync images to backend ────────────────────────────────────────
   const syncToBackend = async () => {
-    if (!projectId) return
+    if (!projectId) return 0
     setSyncStatus('syncing')
     setLogs(['📤 Syncing images and annotations to backend...'])
 
-    const classes: string[] = projectMeta.classes || []
+    let classes: string[] = projectMeta.classes || []
 
     // Get all images from IndexedDB
     const db = await openIndexedDB()
@@ -84,29 +84,53 @@ export default function Train() {
         })
         uploaded++
 
-        // Upload annotations if any
-        if (img.annotations && img.annotations.length > 0) {
+        // Read annotations from localStorage
+        const annRaw = localStorage.getItem(`vision_ann_${img.id}`)
+        const boxes = annRaw ? JSON.parse(annRaw) : (img.annotations || [])
+
+        if (boxes && boxes.length > 0) {
+          // Collect classes dynamically
+          boxes.forEach((b: any) => {
+            if (b.label && !classes.includes(b.label)) {
+              classes.push(b.label)
+            }
+          })
+
+          const normalizedBoxes = boxes.map((b: any) => ({
+            label: b.label || classes[0] || 'object',
+            x_center: b.bbox_normalized?.x_center ?? (b.x && b.w ? (b.x + b.w / 2) / 640 : 0.5),
+            y_center: b.bbox_normalized?.y_center ?? (b.y && b.h ? (b.y + b.h / 2) / 640 : 0.5),
+            width: b.bbox_normalized?.width ?? (b.w ? Math.abs(b.w) / 640 : 0.2),
+            height: b.bbox_normalized?.height ?? (b.h ? Math.abs(b.h) / 640 : 0.2),
+          }))
+
           await fetch(`${BACKEND}/api/vision/annotations/${projectId}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               image_id: img.id,
               classes,
-              boxes: img.annotations
+              boxes: normalizedBoxes
             })
           })
           annotated++
+          setLogs(prev => [...prev, `✅ Synced image ${img.id} (${boxes.length} box(es): ${boxes.map((b: any) => b.label).join(', ')})`])
+        } else {
+          setLogs(prev => [...prev, `ℹ️ Image ${img.id} uploaded (no annotations found)`])
         }
-        setLogs(prev => [...prev, `✅ Synced ${img.id} (${img.annotations?.length || 0} boxes)`])
       } catch (e: any) {
         setLogs(prev => [...prev, `⚠️ Failed to sync ${img.id}: ${e.message}`])
       }
     }
 
+    // Save updated classes to meta
+    projectMeta.classes = classes
+    localStorage.setItem('vision_project_meta', JSON.stringify(projectMeta))
+
     setBackendImages(uploaded)
     setBackendLabeled(annotated)
     setSyncStatus('done')
-    setLogs(prev => [...prev, `✅ Sync complete: ${uploaded} images, ${annotated} labeled`])
+    setLogs(prev => [...prev, `✅ Sync complete: ${uploaded} images uploaded, ${annotated} labeled in MongoDB Atlas`])
     return annotated
   }
 
