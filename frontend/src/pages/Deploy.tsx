@@ -4,7 +4,7 @@ import './Deploy.css'
 
 // ── Config ─────────────────────────────────────────────────────────────────
 const LOCAL_BACKEND = 'http://localhost:8080'
-const CLOUD_RUN_URL = 'https://vision-ai-predict-905010026783.us-central1.run.app'
+const CLOUD_RUN_URL = import.meta.env.VITE_BACKEND_URL || 'https://profai-platform.onrender.com'
 const CLOUD_URL_KEY = 'vision_cloud_url'
 
 // ── Local helpers ───────────────────────────────────────────────────────────

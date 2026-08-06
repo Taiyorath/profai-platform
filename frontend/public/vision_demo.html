@@ -350,7 +350,7 @@
     <h1>Vision<span>AI</span> Object Detection</h1>
     <p class="subtitle">Upload any image — get real-time bounding box predictions from your trained cloud model</p>
     <div class="endpoint-pill" id="endpointPill" onclick="copyEndpoint()" title="Click to copy">
-      ☁️ https://ml-deploy-platform.onrender.com
+      ☁️ https://profai-platform.onrender.com
     </div>
     <div id="copyMsg" style="font-size:.72rem;color:var(--accent);margin-top:.4rem;opacity:0;transition:opacity .3s">Copied!</div>
   </div>
@@ -375,7 +375,7 @@
 
       <div class="field">
         <label>Cloud Endpoint</label>
-        <input type="text" id="backendUrl" value="https://ml-deploy-platform.onrender.com" />
+        <input type="text" id="backendUrl" value="https://profai-platform.onrender.com" />
       </div>
 
       <div class="field">
@@ -424,7 +424,7 @@
   </div>
 
   <script>
-    const CLOUD_URL = localStorage.getItem('vision_cloud_endpoint_base') || 'https://ml-deploy-platform.onrender.com'
+    const CLOUD_URL = localStorage.getItem('vision_cloud_endpoint_base') || 'https://profai-platform.onrender.com'
     let selectedFile = null
 
     // ── Auto-fill from Deploy page's localStorage ──
