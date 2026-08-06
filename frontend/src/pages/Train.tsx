@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useImages } from '../hooks/useVisionData'
+import { getProjectImages } from '../utils/imageStore'
 import './Train.css'
 
 const BACKEND = import.meta.env.VITE_BACKEND_URL || 'https://profai-platform.onrender.com'
@@ -9,6 +10,11 @@ function getActiveProject() { return localStorage.getItem('vision_selected_proje
 function getProjectMeta() {
   try { return JSON.parse(localStorage.getItem('vision_project_meta') || '{}') }
   catch { return {} }
+}
+
+async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
+  const res = await fetch(dataUrl)
+  return await res.blob()
 }
 
 export default function Train() {
@@ -65,19 +71,28 @@ export default function Train() {
 
     let classes: string[] = projectMeta.classes || []
 
-    // Get all images from IndexedDB
-    const db = await openIndexedDB()
-    const allImages = await getAllImages(db, projectId)
+    // Get all images from imageStore (IndexedDB)
+    const allImages: any[] = await getProjectImages(projectId)
 
     let uploaded = 0
     let annotated = 0
 
     for (const img of allImages) {
       try {
-        // Upload image bytes
-        const blob = new Blob([img.data], { type: img.mimeType || 'image/jpeg' })
+        // Convert dataUrl to Blob
+        let blob: Blob
+        if (img.dataUrl) {
+          blob = await dataUrlToBlob(img.dataUrl)
+        } else if (img.data) {
+          blob = new Blob([img.data], { type: img.type || 'image/jpeg' })
+        } else {
+          continue
+        }
+
         const formData = new FormData()
-        formData.append('file', blob, img.id + '.' + (img.ext || 'jpg'))
+        const ext = img.filename?.split('.').pop() || 'jpg'
+        formData.append('file', blob, `${img.id}.${ext}`)
+
         await fetch(`${BACKEND}/api/vision/images/${projectId}`, {
           method: 'POST',
           body: formData
@@ -231,29 +246,6 @@ export default function Train() {
     }
   }
 
-  // ── IndexedDB helpers ──────────────────────────────────────────────────────
-  const openIndexedDB = (): Promise<IDBDatabase> => {
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.open('VisionAI_DB', 1)
-      req.onsuccess = () => resolve(req.result)
-      req.onerror = () => reject(req.error)
-    })
-  }
-
-  const getAllImages = (db: IDBDatabase, pid: string): Promise<any[]> => {
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(['images'], 'readonly')
-        const store = tx.objectStore('images')
-        const req = store.getAll()
-        req.onsuccess = () => {
-          const all = req.result || []
-          resolve(all.filter((img: any) => img.projectId === pid))
-        }
-        req.onerror = () => resolve([])
-      } catch { resolve([]) }
-    })
-  }
 
   if (!projectId) {
     return (
