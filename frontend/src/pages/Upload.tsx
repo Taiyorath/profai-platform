@@ -350,8 +350,10 @@ export default function Upload() {
         style={{ cursor: uploading ? 'not-allowed' : 'pointer' }}
       >
         <div className="upload-zone-icon">{uploading ? '⟳' : '↑'}</div>
-        <div className="upload-zone-title">{uploading ? 'UPLOADING TO FIREBASE...' : 'DROP IMAGES HERE'}</div>
-        <div className="upload-zone-sub">JPG, PNG, WEBP · Auto-compressed · Saved to Firestore</div>
+        <div className="upload-zone-title">{uploading ? 'UPLOADING TO MONGODB...' : 'DROP IMAGES HERE'}</div>
+        <div className="upload-zone-sub">
+          {uploading ? '' : 'JPG, PNG, WEBP · Auto-compressed · Saved to MongoDB'}
+        </div>
       </div>
 
       {/* Split tabs + stats */}
@@ -375,7 +377,7 @@ export default function Upload() {
 
       {/* Image grid */}
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text3)' }}>Loading from Firebase...</div>
+        <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text3)' }}>Loading from MongoDB...</div>
       ) : filtered.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '4rem', color: 'var(--text3)' }}>
           <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>📸</div>
