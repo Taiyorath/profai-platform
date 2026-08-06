@@ -7,6 +7,19 @@ import {
   signOut, 
   onAuthStateChanged 
 } from "firebase/auth";
+import {
+  getFirestore,
+  collection,
+  doc,
+  addDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  where,
+  serverTimestamp,
+  getDoc,
+  updateDoc
+} from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: "AIzaSyA3a3S2G3s6ahGRl8pypp_FzoD4QH5UUck",
@@ -19,10 +32,15 @@ const firebaseConfig = {
   measurementId: "G-DZSN5HRDYK"
 };
 
-// Initialize Firebase
+// Initialize Firebase App & Firestore
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+export const db = getFirestore(app);
 export const googleProvider = new GoogleAuthProvider();
+
+export const generateApiKey = () => {
+  return "mvai_" + Math.random().toString(36).slice(2, 10) + "_" + Math.random().toString(36).slice(2, 10);
+};
 
 export const signInWithGoogle = async () => {
   try {
@@ -43,4 +61,16 @@ export const logoutFirebase = async () => {
   }
 };
 
-export { onAuthStateChanged };
+export { 
+  onAuthStateChanged,
+  collection,
+  doc,
+  addDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  where,
+  serverTimestamp,
+  getDoc,
+  updateDoc
+};
