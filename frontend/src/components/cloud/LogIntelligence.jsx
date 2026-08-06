@@ -31,7 +31,7 @@ export default function LogIntelligence({ modelId }) {
 
   const fetchStats = async () => {
     try {
-      const res = await axios.get(`http://localhost:8000/api/logs/${modelId}/stats`)
+      const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/logs/${modelId}/stats`)
       setStats(res.data)
     } catch (e) {}
   }
@@ -39,7 +39,7 @@ export default function LogIntelligence({ modelId }) {
   const runAnalysis = async () => {
     setAnalyzing(true)
     try {
-      const res = await axios.post(`http://localhost:8000/api/logs/${modelId}/analyze`)
+      const res = await axios.post(`${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/logs/${modelId}/analyze`)
       setIncident(res.data.incident_summary)
       setStats(res.data.stats)
     } catch (e) {}

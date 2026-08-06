@@ -75,7 +75,7 @@ export default function APICheck() {
     setExplaining(true);
     try {
       // Assuming backend is at localhost:8000 for explanation
-      const res = await axios.post(`http://localhost:8000/api/logs/${metadata.model_id}/explain`, {
+      const res = await axios.post(`${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/logs/${metadata.model_id}/explain`, {
         inputs,
         prediction: response.prediction,
         inspection: metadata

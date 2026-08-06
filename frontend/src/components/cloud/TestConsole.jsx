@@ -28,13 +28,13 @@ export default function TestConsole({ endpoint, modelData }) {
       setResponse(res.data);
 
       try {
-        await axios.post(`http://localhost:8000/api/logs/${modelData.model_id}/record`, {
+        await axios.post(`${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/logs/${modelData.model_id}/record`, {
           status_code: 200,
           latency_ms: reqLatency,
           prediction: res.data.prediction,
           input_size: Object.keys(inputs).length
         });
-        await axios.post(`http://localhost:8000/api/costs/${modelData.model_id}/record`, {
+        await axios.post(`${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/costs/${modelData.model_id}/record`, {
           latency_ms: reqLatency
         });
       } catch (e) {
@@ -44,7 +44,7 @@ export default function TestConsole({ endpoint, modelData }) {
       setError(err.response?.data?.detail || err.message || "Request failed");
       
       try {
-        await axios.post(`http://localhost:8000/api/logs/${modelData.model_id}/record`, {
+        await axios.post(`${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/logs/${modelData.model_id}/record`, {
           status_code: err.response?.status || 500,
           latency_ms: Date.now() - t0,
           error: err.message
@@ -61,7 +61,7 @@ export default function TestConsole({ endpoint, modelData }) {
     if (!response) return;
     setExplaining(true);
     try {
-      const res = await axios.post(`http://localhost:8000/api/logs/${modelData.model_id || modelData.id}/explain`, {
+      const res = await axios.post(`${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/logs/${modelData.model_id || modelData.id}/explain`, {
         inputs,
         prediction: response.prediction,
         inspection: modelData.inspection || {}

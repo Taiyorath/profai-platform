@@ -135,7 +135,7 @@ export default function AutoScaleSimulator () {
     if (!isLive) return
     const poll = async () => {
       try {
-        const res = await axios.get('http://localhost:8000/api/live-metrics/status')
+        const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/live-metrics/status`)
         const data = res.data
         if (data.error) return
 

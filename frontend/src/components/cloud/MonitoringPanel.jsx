@@ -9,7 +9,7 @@ export default function MonitoringPanel({ serviceName, endpoint }) {
 
   const fetchMetrics = async () => {
     try {
-      const res = await axios.get(`http://localhost:8000/api/metrics/${serviceName}?range=${timeRange}`);
+      const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/metrics/${serviceName}?range=${timeRange}`);
       setMetrics(res.data);
     } catch (e) {
       console.error("Failed to load metrics", e);

@@ -21,7 +21,7 @@ export default function CostMonitor({ modelId }) {
 
   const fetchReport = async () => {
     try {
-      const res = await axios.get(`http://localhost:8000/api/costs/${modelId}`)
+      const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/costs/${modelId}`)
       setReport(res.data)
     } catch (e) {}
   }
@@ -29,7 +29,7 @@ export default function CostMonitor({ modelId }) {
   const getRecommendation = async () => {
     setLoading(true)
     try {
-      const res = await axios.get(`http://localhost:8000/api/costs/${modelId}/recommend`)
+      const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/costs/${modelId}/recommend`)
       setRecommendation(res.data.recommendation)
     } catch (e) {}
     setLoading(false)
