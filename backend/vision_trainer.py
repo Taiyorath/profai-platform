@@ -319,9 +319,9 @@ def predict_with_model(
 
     # Download model to /tmp to run inference
     tmp_model_path = get_tmp_dir(project_id) / "best.pt"
-    # To optimize, we only write if it doesn't exist or is older (simplified: just write it if missing)
-    if not tmp_model_path.exists():
-        tmp_model_path.write_bytes(model_file.read())
+    # Always re-download from GridFS to ensure the latest trained model is used
+    # (avoids stale cache from previous training runs)
+    tmp_model_path.write_bytes(model_file.read())
 
     try:
         from ultralytics import YOLO

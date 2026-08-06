@@ -3,11 +3,33 @@
     "project_id": "tdsBCYtIgqzxvlmJAdNe",
     "project_name": "tdsBCYtIgqzxvlmJAdNe",
     "classes": [
-      "mango"
+      "apple"
     ],
     "base_model": "yolov8n",
     "version": "v1",
-    "registered_at": 1786011894,
-    "prediction_count": 1
+    "registered_at": 1786012597,
+    "prediction_count": 6
+  },
+  "mvai_local_ms_6L1TOkviQuDG3xDy0eyGdBMN": {
+    "project_id": "local_msh7ogm5",
+    "project_name": "liki",
+    "classes": [
+      "apple"
+    ],
+    "base_model": "yolov8n",
+    "version": "v1",
+    "registered_at": 1786012539,
+    "prediction_count": 0
+  },
+  "mVai_edbvynj3_28kzxidc": {
+    "project_id": "tdsBCYtIgqzxvlmJAdNe",
+    "project_name": "Apple Detection",
+    "classes": [
+      "apple"
+    ],
+    "base_model": "yolov8n",
+    "version": "v3",
+    "registered_at": 1786012893,
+    "prediction_count": 0
   }
 }
