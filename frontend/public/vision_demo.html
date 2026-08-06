@@ -424,7 +424,7 @@
   </div>
 
   <script>
-    const CLOUD_URL = localStorage.getItem('vision_cloud_endpoint_base') || 'https://profai-platform.onrender.com'
+    let CLOUD_URL = localStorage.getItem('vision_cloud_endpoint_base') || 'https://profai-platform.onrender.com'
     let selectedFile = null
 
     // ── Auto-fill from Deploy page's localStorage ──
@@ -435,6 +435,7 @@
       if (pid)     document.getElementById('projectId').value = pid
       if (key)     document.getElementById('apiKey').value = key
       if (classes) document.getElementById('classes').value = classes
+      document.getElementById('backendUrl').value = CLOUD_URL
       if (pid) document.getElementById('predictBtn').disabled = false
     })
 
@@ -474,6 +475,7 @@
       const errorBox = document.getElementById('errorBox')
       errorBox.style.display = 'none'
 
+      CLOUD_URL = document.getElementById('backendUrl').value.trim().replace(/\/$/, '')
       const projectId  = document.getElementById('projectId').value.trim()
       const apiKey     = document.getElementById('apiKey').value.trim()
       const classesRaw = document.getElementById('classes').value.trim()

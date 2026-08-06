@@ -1,13 +1,13 @@
 {
   "mvai_edbvynj3_20kzxidc": {
     "project_id": "tdsBCYtIgqzxvlmJAdNe",
-    "project_name": "liki",
+    "project_name": "tdsBCYtIgqzxvlmJAdNe",
     "classes": [
       "mango"
     ],
     "base_model": "yolov8n",
     "version": "v1",
-    "registered_at": 1786007563,
+    "registered_at": 1786008038,
     "prediction_count": 0
   }
 }
