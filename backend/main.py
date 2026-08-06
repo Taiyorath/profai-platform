@@ -1083,6 +1083,7 @@ async def vision_predict(
     t_start = time.time()
     predictions = []
     inference_source = "groq_vision"
+    groq_api_key = ""
 
     # ── PRIORITY 1: Use Real Trained YOLO Model if available ─────────────────
     if VISION_TRAINER_AVAILABLE and has_trained_model(project_id):
