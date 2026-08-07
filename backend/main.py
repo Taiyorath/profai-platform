@@ -3,7 +3,7 @@ ProfAI Backend - FastAPI Server
 Main API orchestrating PDF processing, lecture generation, and voice synthesis.
 """
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, Body, Query
+from fastapi import FastAPI, UploadFile, File, HTTPException, Body, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -983,6 +983,32 @@ async def vision_train_status(project_id: str):
     if not VISION_TRAINER_AVAILABLE:
         return {"trained": False, "error": "Vision trainer not available"}
     return get_training_status(project_id)
+
+@app.post("/api/vision/warmup/{project_id}")
+async def vision_warmup(project_id: str, background_tasks: BackgroundTasks):
+    """
+    Pre-load the YOLO model into memory in the background.
+    Call this when the Deploy page loads so the first real prediction is instant.
+    """
+    if not VISION_TRAINER_AVAILABLE:
+        return {"status": "skipped", "reason": "vision trainer not available"}
+    if not has_trained_model(project_id):
+        return {"status": "skipped", "reason": "no trained model for this project"}
+
+    def _warmup():
+        from vision_trainer import predict_with_model
+        import io
+        from PIL import Image
+        # Create a tiny test image just to trigger model load
+        img = Image.new("RGB", (32, 32), (100, 100, 100))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG")
+        buf.seek(0)
+        predict_with_model(project_id, buf.read(), ["object"], 0.9)
+        print(f"🔥 Warmup complete for {project_id}")
+
+    background_tasks.add_task(_warmup)
+    return {"status": "warming_up", "project_id": project_id}
 
 # ── Real YOLOv8 Training Endpoint (SSE) ───────────────────────────────────────
 class TrainRequest(BaseModel):

@@ -124,6 +124,10 @@ export default function Deploy() {
 
       // Also register with local backend
       registerProject(LOCAL_BACKEND, proj, ver).catch(() => {})
+
+      // 🔥 Warmup: pre-load YOLO model in background on Render so first predict is fast
+      // Fire-and-forget — no UI impact if it fails
+      fetch(`${CLOUD_RUN_URL}/api/vision/warmup/${projectId}`, { method: 'POST' }).catch(() => {})
     }
 
     const handler = () => { setProject(getLocalProject(projectId)); setJobs(getLocalJobs(projectId)) }

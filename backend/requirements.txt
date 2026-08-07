@@ -23,6 +23,11 @@ openai>=1.3.0
 google-generativeai>=0.3.0
 groq>=0.4.2
 
+# PyTorch CPU-only — MUST come before ultralytics to prevent CUDA version (2-3GB) being installed
+# Render free tier has 512MB RAM; CUDA torch causes instant OOM
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.0.0
+
 # Real Computer Vision — YOLOv8 Training & Inference
 ultralytics>=8.0.0
 Pillow>=10.0.0

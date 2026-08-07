@@ -24,6 +24,13 @@ from database import db, fs
 VISION_TMP = "/tmp/vision_projects"
 os.makedirs(VISION_TMP, exist_ok=True)
 
+# ── In-Memory YOLO Model Cache ────────────────────────────────────────────────
+# Keep loaded YOLO model instances in memory so they don't need to be
+# reloaded from disk on every inference request. Key: project_id
+# Value: dict with 'model', 'upload_date', 'path'
+_model_cache: Dict[str, Any] = {}
+
+
 def get_tmp_dir(project_id: str) -> Path:
     p = Path(VISION_TMP) / project_id
     p.mkdir(parents=True, exist_ok=True)
@@ -319,24 +326,27 @@ def predict_with_model(
 
     # Download model to /tmp to run inference
     tmp_model_path = get_tmp_dir(project_id) / "best.pt"
+    gridfs_upload_date = model_file.upload_date
     
     # Smart cache: only re-download if GridFS model is newer than local cached file
-    # This avoids re-downloading 6MB on every inference request
     needs_download = True
     if tmp_model_path.exists():
         local_mtime = tmp_model_path.stat().st_mtime
-        gridfs_upload_date = model_file.upload_date
         if gridfs_upload_date is not None:
             import calendar
             gridfs_ts = calendar.timegm(gridfs_upload_date.timetuple())
             if local_mtime >= gridfs_ts:
-                needs_download = False  # local file is up-to-date
+                needs_download = False
     
     if needs_download:
         print(f"📥 Downloading model from GridFS: {model_filename}")
         tmp_model_path.write_bytes(model_file.read())
     else:
-        print(f"✅ Using cached model: {model_filename}")
+        print(f"💾 Using cached model file: {model_filename}")
+
+    # Check in-memory model cache (avoid re-loading YOLO each request)
+    cache_key = str(gridfs_upload_date) if gridfs_upload_date else str(tmp_model_path.stat().st_mtime)
+    cached = _model_cache.get(project_id)
 
     try:
         from ultralytics import YOLO
@@ -350,7 +360,16 @@ def predict_with_model(
         except ImportError:
             pass
 
-        model = YOLO(str(tmp_model_path))
+        # Reuse cached model if upload date matches
+        if cached and cached.get('upload_date') == cache_key:
+            model = cached['model']
+            print(f"⚡ Using in-memory YOLO model (cached)")
+        else:
+            print(f"🔄 Loading YOLO model into memory...")
+            model = YOLO(str(tmp_model_path))
+            _model_cache[project_id] = {'model': model, 'upload_date': cache_key}
+            print(f"✅ YOLO model cached in memory for {project_id}")
+
         img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
         img_w, img_h = img.size
 

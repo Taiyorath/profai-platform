@@ -8,7 +8,7 @@
     "base_model": "yolov8n",
     "version": "v1",
     "registered_at": 1786013552,
-    "prediction_count": 1
+    "prediction_count": 3
   },
   "mvai_local_ms_6L1TOkviQuDG3xDy0eyGdBMN": {
     "project_id": "local_msh7ogm5",
@@ -23,13 +23,13 @@
   },
   "mVai_edbvynj3_28kzxidc": {
     "project_id": "tdsBCYtIgqzxvlmJAdNe",
-    "project_name": "Apple Detection",
+    "project_name": "liki",
     "classes": [
-      "apple"
+      "mango"
     ],
     "base_model": "yolov8n",
     "version": "v3",
-    "registered_at": 1786013499,
+    "registered_at": 1786076900,
     "prediction_count": 0
   }
 }
