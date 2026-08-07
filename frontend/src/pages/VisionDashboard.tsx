@@ -71,7 +71,7 @@ export default function VisionDashboard() {
       unsubRef.current = onSnapshot(q,
         (snap) => {
           const fbProjects = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-          fbProjects.sort((a, b) => (b.created_at?.seconds || 0) - (a.created_at?.seconds || 0))
+          fbProjects.sort((a: any, b: any) => (b.created_at?.seconds || 0) - (a.created_at?.seconds || 0))
 
           // Merge with any local-only projects not yet pushed
           const localOnly = getLocalProjects().filter(lp => lp._local)
@@ -112,12 +112,12 @@ export default function VisionDashboard() {
 
     try {
       // ← KEY FIX: always ensure we have a valid auth session
-      const user = await ensureAuth()
+      const user: any = await ensureAuth()
 
       if (user) {
         // ── Firebase path ────────────────────────────────────────────────────
         const projectId = `proj_${Date.now().toString(36)}`
-        const apiKey = generateApiKey(projectId)
+        const apiKey = generateApiKey()
 
         const docRef = await addDoc(collection(db, 'vision_projects'), {
           name,
@@ -138,7 +138,7 @@ export default function VisionDashboard() {
       } else {
         // ── Local fallback (no auth available) ──────────────────────────────
         const projectId = `local_${Date.now().toString(36)}`
-        const apiKey = generateApiKey(projectId)
+        const apiKey = generateApiKey()
         const newProject = {
           id: projectId, name, owner_id: 'local', classes,
           base_model: baseModel, api_key: apiKey, status: 'active', version: 'v1',
