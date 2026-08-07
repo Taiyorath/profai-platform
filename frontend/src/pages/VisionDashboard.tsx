@@ -24,10 +24,10 @@ async function ensureAuth() {
 
 // ─── local-only project storage (fallback when Firebase is unavailable) ───────
 const LS_KEY = 'vision_projects_local'
-function getLocalProjects() {
+function getLocalProjects(): any[] {
   try { return JSON.parse(localStorage.getItem(LS_KEY) || '[]') } catch { return [] }
 }
-function saveLocalProjects(projects) {
+function saveLocalProjects(projects: any[]): void {
   localStorage.setItem(LS_KEY, JSON.stringify(projects))
 }
 
@@ -46,13 +46,13 @@ export default function VisionDashboard() {
   const [selectedProject, setSelectedProject] = useState(
     () => localStorage.getItem('vision_selected_project') || null
   )
-  const unsubRef = useRef(null)
+  const unsubRef = useRef<(() => void) | null>(null)
 
-  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 3000) }
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(''), 3000) }
 
   // ── Subscribe to Firestore once auth resolves ───────────────────────────────
   useEffect(() => {
-    const unsubAuth = auth.onAuthStateChanged((user) => {
+    const unsubAuth = (auth as any).onAuthStateChanged((user: any) => {
       if (!user) {
         // Not signed in yet — show local data, still loading
         setLoading(false)
@@ -161,14 +161,14 @@ export default function VisionDashboard() {
       setBaseModel('yolov8n')
       navigate('/upload')
     } catch (e) {
-      setError('Failed: ' + e.message)
+      setError('Failed: ' + (e as Error).message)
     } finally {
       setCreating(false)
     }
   }
 
 
-  const selectProject = (id) => {
+  const selectProject = (id: string) => {
     localStorage.setItem('vision_selected_project', id)
     const p = projects.find(x => x.id === id)
     if (p?.classes) localStorage.setItem('vision_project_classes', JSON.stringify(p.classes))
@@ -176,7 +176,7 @@ export default function VisionDashboard() {
     showToast('Project selected')
   }
 
-  const deleteProject = async (id) => {
+  const deleteProject = async (id: string) => {
     if (!confirm('Delete this project?')) return
     try {
       if (fbOk) await deleteDoc(doc(db, 'vision_projects', id))
@@ -189,7 +189,7 @@ export default function VisionDashboard() {
       }
       showToast('Project deleted')
     } catch (e) {
-      showToast('Delete failed: ' + e.message)
+      showToast('Delete failed: ' + (e as Error).message)
     }
   }
 

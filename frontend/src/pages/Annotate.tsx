@@ -7,6 +7,24 @@ import './Annotate.css'
 function getActiveProject() { return localStorage.getItem('vision_selected_project') || null }
 function getCurrentImageId() { return localStorage.getItem('vision_current_image') || null }
 
+// ── Types ───────────────────────────────────────────────────────────────────
+interface VisionClass {
+  name: string
+  color: string
+}
+interface BoundingBox {
+  id: number
+  x: number
+  y: number
+  w: number
+  h: number
+  label: string
+  color: string
+  bbox_normalized?: { x_center: number; y_center: number; width: number; height: number }
+}
+interface StageSize { w: number; h: number }
+interface DrawPos { x: number; y: number }
+
 export default function Annotate() {
   const navigate = useNavigate()
   const projectId = getActiveProject()
@@ -18,26 +36,26 @@ export default function Annotate() {
 
   const { annotations: savedAnnotations, loading: annLoading, saveAnnotations } = useAnnotations(projectId, imageId)
 
-  const stageRef = useRef(null)
-  const containerRef = useRef(null)
-  const [boxes, setBoxes] = useState([])
+  const stageRef = useRef<any>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [boxes, setBoxes] = useState<BoundingBox[]>([])
   const [drawing, setDrawing] = useState(false)
-  const [startPos, setStartPos] = useState({ x: 0, y: 0 })
-  const [currentBox, setCurrentBox] = useState(null)
-  const [selectedClass, setSelectedClass] = useState(null)
+  const [startPos, setStartPos] = useState<DrawPos>({ x: 0, y: 0 })
+  const [currentBox, setCurrentBox] = useState<DrawPos & { w?: number; h?: number } | null>(null)
+  const [selectedClass, setSelectedClass] = useState<VisionClass | null>(null)
   const [selectedBoxIdx, setSelectedBoxIdx] = useState(-1)
-  const [stageSize, setStageSize] = useState({ w: 700, h: 480 })
+  const [stageSize, setStageSize] = useState<StageSize>({ w: 700, h: 480 })
   const [toast, setToast] = useState('')
   const [saving, setSaving] = useState(false)
-  const [loadedImage, setLoadedImage] = useState(null)
-  const [classes, setClasses] = useState([
+  const [loadedImage, setLoadedImage] = useState<HTMLImageElement | null>(null)
+  const [classes, setClasses] = useState<VisionClass[]>([
     { name: 'face', color: '#00FF88' },
     { name: 'focused', color: '#00F0FF' },
     { name: 'stressed', color: '#FF6B6B' },
     { name: 'confused', color: '#FFD700' },
   ])
 
-  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2500) }
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(''), 2500) }
 
   // Load saved annotations when image changes
   useEffect(() => {
@@ -54,7 +72,7 @@ export default function Annotate() {
       try {
         const cls = JSON.parse(projData)
         const colors = ['#00FF88', '#00F0FF', '#FF6B6B', '#FFD700', '#FF88CC', '#88AAFF']
-        setClasses(cls.map((name, i) => ({ name, color: colors[i % colors.length] })))
+        setClasses(cls.map((name: string, i: number) => ({ name, color: colors[i % colors.length] })))
       } catch (_) {}
     }
   }, [])
@@ -97,7 +115,7 @@ export default function Annotate() {
 
   // Keyboard shortcuts
   useEffect(() => {
-    const onKey = (e) => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key === 'd' || e.key === 'D') goNext()
       if (e.key === 'a' || e.key === 'A') goPrev()
       if (e.key === 'Delete' && selectedBoxIdx >= 0) {
@@ -149,13 +167,13 @@ export default function Annotate() {
       showToast(`✓ Saved ${boxes.length} annotation(s)`)
       goNext()
     } catch (e) {
-      showToast('Save failed: ' + e.message)
+      showToast('Save failed: ' + (e as Error).message)
     } finally {
       setSaving(false)
     }
   }
 
-  const onMouseDown = useCallback((e) => {
+  const onMouseDown = useCallback((e: any) => {
     const pos = e.target.getStage().getPointerPosition()
     setDrawing(true)
     setStartPos({ x: pos.x, y: pos.y })
@@ -163,7 +181,7 @@ export default function Annotate() {
     setSelectedBoxIdx(-1)
   }, [])
 
-  const onMouseMove = useCallback((e) => {
+  const onMouseMove = useCallback((e: any) => {
     if (!drawing) return
     const pos = e.target.getStage().getPointerPosition()
     setCurrentBox({ x: startPos.x, y: startPos.y, w: pos.x - startPos.x, h: pos.y - startPos.y })
@@ -171,7 +189,8 @@ export default function Annotate() {
 
   const onMouseUp = useCallback(() => {
     if (!drawing || !currentBox) return
-    const { w, h } = currentBox
+    const w = currentBox.w ?? 0
+    const h = currentBox.h ?? 0
     if (Math.abs(w) > 10 && Math.abs(h) > 10 && selectedClass) {
       // Normalize to [0,1] for YOLO export
       const xCenter = (currentBox.x + w / 2) / stageSize.w

@@ -129,6 +129,7 @@ export function useProjects() {
 // useImages
 // ─────────────────────────────────────────────────────────────────────────────
 export function useImages(projectId) {
+  /** @type {[Array<{id:string,filename:string,dataUrl:string,url:string,annotated:boolean,annotation_count:number,split:string}>, Function]} */
   const [images, setImages] = useState([])
   const [loading, setLoading] = useState(true)
   const [refresh, setRefresh] = useState(0)
@@ -154,7 +155,11 @@ export function useImages(projectId) {
 // ─────────────────────────────────────────────────────────────────────────────
 // useAnnotations
 // ─────────────────────────────────────────────────────────────────────────────
+/**
+ * @returns {{annotations: Array<{id:number,x:number,y:number,w:number,h:number,label:string,color:string}>, loading: boolean, saveAnnotations: Function}}
+ */
 export function useAnnotations(projectId, imageId) {
+  /** @type {[Array<{id:number,x:number,y:number,w:number,h:number,label:string,color:string}>, Function]} */
   const [annotations, setAnnotations] = useState([])
   const [loading, setLoading] = useState(true)
 
