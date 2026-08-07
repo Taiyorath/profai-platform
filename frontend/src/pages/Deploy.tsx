@@ -79,9 +79,10 @@ export default function Deploy() {
   const [jobs, setJobs]               = useState<any[]>([])
   const [loading, setLoading]         = useState(true)
   const [keyRevealed, setKeyRevealed] = useState(false)
-  const [activeTab, setActiveTab]     = useState('python')
-  const [testResult, setTestResult]   = useState<any>(null)
+  const [testFile, setTestFile]       = useState<File | null>(null)
   const [testing, setTesting]         = useState(false)
+  const [testResult, setTestResult]   = useState<any>(null)
+  const [activeTab, setActiveTab]     = useState('python')
   const [toast, setToast]             = useState('')
   const [regenerating, setRegenerating] = useState(false)
 
@@ -170,14 +171,28 @@ export default function Deploy() {
 
     try {
       const formData = new FormData()
-      const blob = new Blob(['test'], { type: 'image/jpeg' })
-      formData.append('file', blob, 'test.jpg')
+      if (testFile) {
+        // Use the real selected image
+        formData.append('file', testFile, testFile.name)
+      } else {
+        // Create a minimal valid 1×1 white JPEG as fallback
+        const canvas = document.createElement('canvas')
+        canvas.width = 64; canvas.height = 64
+        const ctx = canvas.getContext('2d')
+        if (ctx) { ctx.fillStyle = '#888'; ctx.fillRect(0, 0, 64, 64) }
+        const blob = await new Promise<Blob>((res) => canvas.toBlob(b => res(b!), 'image/jpeg', 0.8))
+        formData.append('file', blob, 'test.jpg')
+      }
 
-      const res = await fetch(`${activeBackend}/predict/${projectId}?confidence=0.4`, {
+      // Build URL with classes so backend always uses current project classes
+      const cls = (project.classes || ['object']).map((c: string) => `classes=${encodeURIComponent(c)}`).join('&')
+      const url = `${activeBackend}/predict/${projectId}?confidence=0.4&${cls}`
+
+      const res = await fetch(url, {
         method: 'POST',
         headers: { 'x-api-key': project.api_key },
         body: formData,
-        signal: AbortSignal.timeout(8000)
+        signal: AbortSignal.timeout(45000) // 45s for Render cold start
       })
 
       if (res.ok) {
@@ -190,9 +205,11 @@ export default function Deploy() {
         setTesting(false)
         return
       }
-      throw new Error(`${res.status}: ${await res.text()}`)
+      const errText = await res.text()
+      throw new Error(`${res.status}: ${errText}`)
     } catch (e: any) {
-      console.warn('Backend error, using local sim:', e.message)
+      console.warn('Prediction error:', e.message)
+      showToast(`⚠️ ${e.message || 'Prediction failed'}`)
     }
 
     // Local simulation fallback
@@ -534,12 +551,19 @@ gcloud run deploy vision-ai-predict \\
             Using: <code style={{ color: isCloud ? '#7c5cff' : 'var(--text3)' }}>{activeBackend}</code>
             {isCloud && ' (☁️ cloud)'}
           </div>
-          <label className="test-upload-zone">
-            Drop an image to test
-            <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && showToast('Image loaded — click Run Prediction')} />
+          <label className="test-upload-zone" style={{ cursor: 'pointer', display: 'block', position: 'relative' }}>
+            {testFile ? (
+              <div style={{ padding: '.75rem', textAlign: 'center', color: '#00ff88', fontSize: '.82rem' }}>
+                ✅ {testFile.name} ({(testFile.size/1024).toFixed(1)} KB) — ready
+              </div>
+            ) : 'Drop an image to test'}
+            <input type="file" accept="image/*" hidden onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) { setTestFile(f); showToast('Image loaded — click Run Prediction') }
+            }} />
           </label>
           <button className="btn-primary" onClick={runTest} disabled={testing} style={{ opacity: testing ? .5 : 1 }}>
-            {testing ? 'Running inference...' : '▶ Run Prediction'}
+            {testing ? '⏳ Running inference...' : '▶ Run Prediction'}
           </button>
           <div className="response-box">
             <pre>{testResult

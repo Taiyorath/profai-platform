@@ -319,9 +319,24 @@ def predict_with_model(
 
     # Download model to /tmp to run inference
     tmp_model_path = get_tmp_dir(project_id) / "best.pt"
-    # Always re-download from GridFS to ensure the latest trained model is used
-    # (avoids stale cache from previous training runs)
-    tmp_model_path.write_bytes(model_file.read())
+    
+    # Smart cache: only re-download if GridFS model is newer than local cached file
+    # This avoids re-downloading 6MB on every inference request
+    needs_download = True
+    if tmp_model_path.exists():
+        local_mtime = tmp_model_path.stat().st_mtime
+        gridfs_upload_date = model_file.upload_date
+        if gridfs_upload_date is not None:
+            import calendar
+            gridfs_ts = calendar.timegm(gridfs_upload_date.timetuple())
+            if local_mtime >= gridfs_ts:
+                needs_download = False  # local file is up-to-date
+    
+    if needs_download:
+        print(f"📥 Downloading model from GridFS: {model_filename}")
+        tmp_model_path.write_bytes(model_file.read())
+    else:
+        print(f"✅ Using cached model: {model_filename}")
 
     try:
         from ultralytics import YOLO

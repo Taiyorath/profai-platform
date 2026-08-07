@@ -95,6 +95,36 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
+# ── Global Exception Handler (preserves CORS headers on errors) ───────────────────
+# Without this, unhandled exceptions return 500 with NO CORS headers,
+# causing browsers to show "Failed to fetch" instead of the real error.
+from fastapi.responses import JSONResponse
+from fastapi.requests import Request
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    return JSONResponse(
+        status_code=500,
+        content={"detail": str(exc), "type": type(exc).__name__},
+        headers={
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "*",
+            "Access-Control-Allow-Headers": "*",
+        }
+    )
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+        headers={
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "*",
+            "Access-Control-Allow-Headers": "*",
+        }
+    )
+
 # ── Configuration ─────────────────────────────────────────────────────────────────
 
 VOICE_SERVER_URL = os.environ.get("VOICE_SERVER_URL", "http://localhost:5000")

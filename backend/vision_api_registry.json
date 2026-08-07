@@ -7,8 +7,8 @@
     ],
     "base_model": "yolov8n",
     "version": "v1",
-    "registered_at": 1786012597,
-    "prediction_count": 6
+    "registered_at": 1786013552,
+    "prediction_count": 1
   },
   "mvai_local_ms_6L1TOkviQuDG3xDy0eyGdBMN": {
     "project_id": "local_msh7ogm5",
@@ -29,7 +29,7 @@
     ],
     "base_model": "yolov8n",
     "version": "v3",
-    "registered_at": 1786012893,
+    "registered_at": 1786013499,
     "prediction_count": 0
   }
 }
