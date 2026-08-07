@@ -1,439 +1,166 @@
-# ProfAI
+# Vision AI ML Deploy Platform 🚀
 
-A 3D animated AI professor that reads any textbook and improvises a real lecture with gestures, voice, and lip sync.
+An end-to-end Machine Learning deployment platform that allows users to upload datasets, annotate images, train state-of-the-art **YOLOv8** object detection models, and deploy them instantly to the cloud as scalable REST APIs.
 
-**Zero to demo in 24 hours. Built for hackathons.**
+![Dashboard Preview](./docs/dashboard.png)
+*(Platform Dashboard - Deploy & Integrate)*
+
+## ✨ Key Features
+
+- **No-Code Computer Vision**: Go from raw images to a deployed API endpoint without writing a single line of code.
+- **In-Browser Annotation**: Built-in bounding box annotation tool. Annotations are saved locally (IndexedDB) and synced to the cloud seamlessly without blocking the UI.
+- **1-Click YOLOv8 Training**: Launch real `YOLOv8-nano` training jobs on your uploaded datasets.
+- **Live SSE Progress**: Watch your model train in real-time with Server-Sent Events (SSE) streaming metrics (mAP50, precision, recall) straight to the dashboard.
+- **Instant Cloud Deployment**: Trained models are saved to MongoDB GridFS and instantly become available on a dedicated `/predict` endpoint.
+- **Smart In-Memory Caching**: 
+  - Zero cold-start latency for subsequent requests: YOLO models are cached in memory.
+  - Background Warmup (`/api/vision/warmup`): Pre-loads the model when you open the deploy page so the first user prediction is instant.
+- **Auto-generated Integration Snippets**: Copy-paste ready code (cURL, React, Python, Node.js) to integrate your trained model into any app.
+- **Interactive Demo Sandbox**: Test your live endpoint directly from the browser using a dynamically generated HTML/JS sandbox.
 
 ---
 
-## 🚀 Quick Start
+## 🏗️ Architecture & Tech Stack
 
+![Demo Preview](./docs/demo.png)
+*(Interactive HTML Sandbox Testing the API)*
+
+### Frontend (React + Vite)
+- **Framework**: React 18 with TypeScript
+- **Styling**: Modern, dark-mode CSS with glassmorphism and smooth micro-animations.
+- **State Management**: React Hooks + LocalStorage + IndexedDB for offline-first capabilities.
+- **Hosting**: Designed for Vercel or any static host.
+
+### Backend (FastAPI + Python)
+- **Framework**: FastAPI (Asynchronous, High Performance)
+- **Computer Vision Engine**: `ultralytics` (YOLOv8), `Pillow`, `pi-heif` (for iPhone HEIC support).
+- **Database**: MongoDB Atlas (GridFS for large model binary storage `.pt`, Collections for metadata and annotations).
+- **Hosting**: Render (Cloud Run) / Railway.
+
+### High-Performance Optimizations ⚡
+1. **CPU-Optimized PyTorch**: Uses `--extra-index-url https://download.pytorch.org/whl/cpu` to ensure the backend fits within the 512MB RAM limit of free tier hosting (Render/Railway), preventing CUDA OOM crashes.
+2. **Smart Model Caching**: Instead of downloading the 6MB `.pt` file on every request, the server checks the `mtime` against MongoDB's `uploadDate` and only downloads if the model has actually been retrained.
+3. **In-Memory Retention**: The loaded `YOLO` python object is kept in memory. Prediction inference takes **~250-300ms**.
+4. **Global CORS Resilience**: A global exception handler ensures that even if a 500 Internal Server Error occurs, CORS headers are preserved so the frontend receives a clean JSON error instead of a generic "Failed to Fetch".
+
+---
+
+## 🚀 Quick Start (Local Development)
+
+### Prerequisites
+- Node.js 18+
+- Python 3.10+
+- MongoDB Atlas cluster URL (with `0.0.0.0/0` IP whitelist)
+
+### 1. Clone the Repository
 ```bash
-# 1. Setup everything
-./setup.sh
-
-# 2. Get API keys
-# - OpenAI: https://platform.openai.com/api-keys
-# - Google Gemini: https://ai.google.dev/
-
-# 3. Edit .env with your keys
-nano .env
-
-# 4. Start the Colab notebook for voice generation
-# (See instructions below)
-
-# 5. Start all services
-./run.sh
-
-# 6. Open browser
-open http://localhost:5173
+git clone https://github.com/Taiyorath/profai-platform.git
+cd profai-platform
 ```
 
----
-
-## 📋 Prerequisites
-
-- Python 3.8+
-- Node.js 16+
-- An LLM API key (OpenAI OR Google Gemini)
-- Google Colab account (free)
-
----
-
-## 🔧 Project Structure
-
-```
-profai/
-├── frontend/          # React + Three.js UI
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── ProfessorScene.jsx
-│   │   │   ├── LecturePlayer.jsx
-│   │   │   └── SlidePanel.jsx
-│   │   └── App.jsx
-│   └── package.json
-│
-├── backend/           # Python FastAPI
-│   ├── main.py
-│   ├── rag_engine.py
-│   ├── lecture_generator.py
-│   └── requirements.txt
-│
-├── colab/             # Google Colab notebook
-│   └── voice_server.ipynb
-│
-├── setup.sh           # Initial setup
-├── run.sh             # Start everything
-└── .env.example       # Configuration template
-```
-
----
-
-## 🎓 How It Works
-
-### 1. **PDF Upload** (Frontend)
-- Student uploads any textbook PDF
-- RAG engine indexes it for semantic search
-
-### 2. **Lecture Generation** (Backend)
-- LLM receives topic + textbook content
-- Generates performance script with:
-  - Gesture tags (idle, talking, explaining, etc.)
-  - Emotion tags (excited, curious, serious, etc.)
-  - Pacing (slow, normal, fast)
-  - Visuals to display
-  - Memory tricks and quiz questions
-
-### 3. **Voice Generation** (Colab)
-- Full lecture script converted to speech
-- Uses XTTS-v2 for high-quality voice synthesis
-- Returns WAV file with timing
-
-### 4. **Synchronization** (Frontend)
-- 3D professor performs lecture
-- Gestures sync with audio timing
-- Slide panel updates with current segment
-- Student can ask follow-up questions
-
----
-
-## 🎙️ Voice Server Setup (Google Colab)
-
-This is **critical** - without it, no voice generation!
-
-### Step 1: Open Google Colab
-Go to: https://colab.research.google.com/
-
-### Step 2: Create New Notebook
-Click **"New notebook"**
-
-### Step 3: Copy & Run Each Cell Below
-
-**Cell 1 - Install Dependencies:**
-```python
-!pip install TTS flask flask-ngrok pyngrok -q
-print("✅ Dependencies installed")
-```
-
-**Cell 2 - Initialize Voice Server:**
-```python
-from flask import Flask, request, send_file
-from TTS.api import TTS
-import io
-import os
-
-app = Flask(__name__)
-
-# Load TTS model (first time = slow, ~5min)
-print("🔄 Loading TTS model... (this may take 5 minutes on first run)")
-tts = TTS("tts_models/multilingual/multi_dataset/xtts_v2", gpu=True, verbose=False)
-print("✅ TTS model ready")
-
-@app.route('/generate_voice', methods=['POST'])
-def generate_voice():
-    data = request.json
-    text = data.get('text', '')
-    language = data.get('language', 'en')
-    
-    if not text:
-        return {'error': 'No text provided'}, 400
-    
-    output_path = "/tmp/lecture_audio.wav"
-    
-    try:
-        tts.tts_to_file(
-            text=text,
-            file_path=output_path,
-            language=language,
-            speaker="Claribel Dervla"
-        )
-        return send_file(output_path, mimetype='audio/wav')
-    except Exception as e:
-        return {'error': str(e)}, 500
-
-@app.route('/health', methods=['GET'])
-def health():
-    return {'status': 'ok'}, 200
-
-if __name__ == '__main__':
-    app.run(port=5000)
-
-print("✅ Flask server initialized")
-```
-
-**Cell 3 - Expose with ngrok:**
-```python
-from pyngrok import ngrok
-
-# Kill any existing tunnels
-ngrok.kill()
-
-# Create tunnel
-public_url = ngrok.connect(5000)
-print(f"\n🌐 Voice Server URL: {public_url}")
-print("\nCopy this URL to VOICE_SERVER_URL in .env")
-
-# Start app
-app.run(port=5000)
-```
-
-### Step 4: Copy the URL
-You'll see something like:
-```
-🌐 Voice Server URL: https://abcd1234.ngrok.io
-```
-
-### Step 5: Update .env
-```bash
-VOICE_SERVER_URL=https://abcd1234.ngrok.io
-```
-
-### Step 6: Keep Colab Running
-Keep the notebook cell running - the server runs in the background.
-
----
-
-## 📚 Configuration (.env)
-
-```bash
-# LLM API Key (required)
-OPENAI_API_KEY=sk-...
-# OR
-GOOGLE_API_KEY=...
-
-# Voice server from Colab (required)
-VOICE_SERVER_URL=https://abcd1234.ngrok.io
-
-# Backend
-PORT=8000
-ENV=dev
-
-# Frontend
-VITE_BACKEND_URL=http://localhost:8000
-```
-
----
-
-## 🎮 Using ProfAI
-
-### Upload a Textbook
-1. Open http://localhost:5173
-2. Click upload area → select any PDF
-3. Wait for indexing ✅
-
-### Generate a Lecture
-1. Enter topic: "Newton's Laws", "Photosynthesis", etc.
-2. Select language
-3. Choose student level
-4. Click **"Generate Lecture"**
-5. Wait 30-60 seconds ⏳
-
-### Watch the Lecture
-1. Professor appears (3D character)
-2. Click **"Play Lecture"**
-3. Watch professor teach with gestures
-4. Slide panel shows current topic
-5. Subtitle shows what professor says
-
-### Ask Questions
-*(Feature: In progress)*
-
----
-
-## 🚀 Deployment
-
-### Frontend (Vercel - Free)
-```bash
-cd frontend
-npm run build
-# Deploy 'dist' folder to Vercel
-```
-
-### Backend (Railway/Render - Free)
-```bash
-# Add Procfile in backend/:
-# web: uvicorn main:app --host 0.0.0.0 --port $PORT
-```
-
-### Voice Server (Keep Colab Running)
-Or self-host on:
-- Replicate API
-- Together.ai
-- Hugging Face Spaces
-
----
-
-## 🔑 API Endpoints
-
-### Upload PDF
-```bash
-POST /upload
-Content-Type: multipart/form-data
-
-Response:
-{
-  "session_id": "abc123",
-  "status": "success",
-  "message": "PDF indexed"
-}
-```
-
-### Generate Lecture
-```bash
-POST /generate_lecture
-{
-  "session_id": "abc123",
-  "topic": "Newton's Laws",
-  "language": "en",
-  "student_level": "undergraduate"
-}
-
-Response:
-{
-  "script": { ... },
-  "audio_url": "/audio/abc123_lecture.wav",
-  "total_duration": 180
-}
-```
-
-### Ask Question
-```bash
-POST /ask
-{
-  "session_id": "abc123",
-  "question": "What is inertia?",
-  "language": "en"
-}
-
-Response:
-{
-  "script": { ... },
-  "audio_url": "/audio/abc123_answer.wav"
-}
-```
-
-Full API docs: http://localhost:8000/docs
-
----
-
-## 🛠️ Troubleshooting
-
-### Voice server not connecting
-- Check VOICE_SERVER_URL in .env
-- Make sure Colab notebook is still running
-- Check ngrok tunnel is active
-
-### "No relevant content found"
-- PDF may have poor OCR or be an image
-- Try a text-based PDF
-- Ask a more specific question
-
-### Backend won't start
+### 2. Backend Setup (FastAPI)
 ```bash
 cd backend
+python3 -m venv venv
 source venv/bin/activate
-python main.py
+
+# Install requirements (CPU torch will be installed to save RAM)
+pip install -r requirements.txt
+
+# Set up environment variables
+echo "MONGO_URI=your_mongodb_atlas_connection_string" > .env
+
+# Run the backend (runs on http://localhost:8000)
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-### Frontend won't build
+### 3. Frontend Setup (React)
+Open a new terminal:
 ```bash
 cd frontend
-rm -rf node_modules
 npm install
+
+# Set up environment variables
+echo "VITE_BACKEND_URL=http://localhost:8000" > .env
+
+# Run the frontend (runs on http://localhost:5173 or 5896)
 npm run dev
 ```
 
-### 3D model not loading
-- Put professor.glb in `frontend/public/models/`
-- Download from Mixamo: https://www.mixamo.com/
+---
+
+## 📖 How to Use the Platform
+
+1. **Upload**: Navigate to the **Upload** tab. Drag and drop your images (supports JPG, PNG, WEBP, and HEIC). 
+2. **Annotate**: Navigate to the **Annotate** tab. Draw bounding boxes around the objects you want the AI to learn. Assign classes (e.g., `apple`, `mango`).
+3. **Train**: Go to the **Train** tab. Click **Start Training**. The backend will download your dataset, generate YOLO YAML configs, and train the model in the background. Watch the metrics stream live!
+4. **Deploy & Test**: Go to the **Deploy** tab. Your model is now live! 
+   - View your auto-generated API key.
+   - Use the **Live Test** dropzone to upload an unseen image and get instant bounding box predictions.
+   - Click **Open Demo** to view the standalone HTML sandbox.
 
 ---
 
-## 📦 Download 3D Professor
+## 🔌 API Reference
 
-1. Go to: https://www.mixamo.com/ (free, Adobe login)
-2. Search for a character you like
-3. Click **Download** → Select **"FBX for Unity"** → **"T-Pose"**
-4. Convert FBX to GLB: https://products.aspose.app/3d/conversion/fbx-to-glb
-5. Save as `frontend/public/models/professor.glb`
+Your trained model is instantly available via REST API.
 
-### Download Animations
-Download these animations separately and put in `frontend/public/models/animations/`:
-- idle.fbx
-- talking.fbx
-- thinking.fbx
-- excited.fbx
-- explaining.fbx
-- pointing.fbx
-- confused.fbx
-- celebrate.fbx
-- walking.fbx
-- presenting.fbx
+### Endpoint: Predict Image
+```http
+POST /predict/{project_id}?confidence=0.25&classes=apple,mango
+```
 
-**Tip:** When downloading animations, select **"Without Skin"** to get just the motion.
+**Headers:**
+- `x-api-key`: Your project API key (found in the Deploy tab).
 
----
+**Body (multipart/form-data):**
+- `file`: The image file to analyze.
 
-## 💡 Tips for Great Lectures
-
-The pedagogy engine improvises better when:
-
-1. **Be specific with topics**
-   - ✅ "Newton's Laws of Motion"
-   - ❌ "Physics"
-
-2. **Use technical textbooks**
-   - ✅ College textbooks work best
-   - ❌ Image-only PDFs don't work
-
-3. **Ask follow-ups**
-   - Ask "Why is this important?"
-   - Ask "Give an example"
-   - Ask "How does this relate to..."
-
-4. **Adjust student level**
-   - High School = Simple, relatable
-   - Undergraduate = Technical, detailed
-   - Graduate = Research-level depth
+**Response:**
+```json
+{
+  "project_id": "tdsBCYtIgqzx...",
+  "model_version": "v3",
+  "base_model": "yolov8n (trained)",
+  "classes": ["apple"],
+  "status": "success",
+  "inference_time_ms": 284.3,
+  "predictions": [
+    {
+      "label": "apple",
+      "confidence": 0.981,
+      "bbox_normalized": {
+        "x_center": 0.47,
+        "y_center": 0.47,
+        "width": 0.66,
+        "height": 0.66
+      },
+      "bbox_pixels": {
+        "x": 89,
+        "y": 90,
+        "width": 422,
+        "height": 422
+      }
+    }
+  ]
+}
+```
 
 ---
 
-## 🎯 What Makes ProfAI Different
+## 🛠️ Deployment to Production
 
-**vs ChatGPT:**
-- ✅ Performs lectures, not just summarizes
-- ✅ 3D character with gestures & emotions
-- ✅ Synchronized voice with animations
-- ✅ Improves retention through pedagogy
+### Frontend (Vercel)
+1. Push to GitHub.
+2. Import project in Vercel.
+3. Set build command to `npm run build` and output directory to `dist`.
 
-**vs YouTube tutorials:**
-- ✅ AI-generated from your textbook
-- ✅ Customizable to any topic
-- ✅ Interactive Q&A
-- ✅ Works for any subject instantly
-
-**vs Traditional e-learning:**
-- ✅ No recording needed
-- ✅ Instant generation from PDFs
-- ✅ Real improvisation & personality
-- ✅ Scales to unlimited subjects
+### Backend (Render Cloud Run)
+1. Connect GitHub repository to a new Render Web Service.
+2. Set Environment to `Python 3`.
+3. Set Build Command: `pip install -r requirements.txt`
+4. Set Start Command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+5. Add `MONGO_URI` to Render Environment Variables.
 
 ---
-
-## 📝 License
-
-MIT - Use freely, credit appreciated
-
----
-
-## 🙋 Support
-
-- **GitHub Issues:** Report bugs here
-- **Discussions:** Ask questions
-- **Email:** (add if applicable)
-
----
-
-**Built for hackathons. Made with ❤️ by developers.**
-
-ProfAI - Because every student deserves a great professor.
+*Built with ❤️ for ML Engineers and Hackers.*
