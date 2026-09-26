@@ -243,8 +243,31 @@ export default function LecturePlayer({ script, sessionId, teacherModel }) {
 
   const getSelectedVoice = () => {
     if (selectedVoiceRef.current) return selectedVoiceRef.current
-    return voices.find(v => v.voiceURI === selectedVoiceURI) || null
+    if (selectedVoiceURI && voices.length > 0) {
+      const found = voices.find(v => v.voiceURI === selectedVoiceURI)
+      if (found) return found
+    }
+    const vList = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis.getVoices() : []
+    const googleUS = vList.find(v => v.name === 'Google US English') ||
+                     vList.find(v => v.name.includes('Google') && (v.name.includes('US') || (v.lang && v.lang.startsWith('en-US')))) ||
+                     vList.find(v => (v.lang || '').toLowerCase().replace('_', '-') === 'en-us') ||
+                     vList[0]
+    return googleUS || null
   }
+
+  // Automatically start playback with Google US English voice when lecture opens
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (!playingRef.current && segments && segments.length > 0) {
+        isSwitchingVoiceRef.current = false
+        setIsPlaying(true)
+        setLectureEnded(false)
+        playingRef.current = true
+        speakSegment(0)
+      }
+    }, 600)
+    return () => clearTimeout(timer)
+  }, [segments.length])
 
   // Speak a slide segment with instantaneous voice override support
   const speakSegment = useCallback((idx, voiceOverride = null) => {
