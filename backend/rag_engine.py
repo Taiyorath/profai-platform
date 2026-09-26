@@ -128,8 +128,19 @@ def process_pdf(pdf_path: str, session_id: str):
             persist_directory="./chroma_db"
         )
 
-        print(f"✅ PDF indexed for session {session_id}")
-        return vectorstore
+        full_text = "\n\n".join(p.page_content for p in pages)
+        pages_data = [
+            {"page_num": p.metadata.get("page", idx) + 1, "text": p.page_content}
+            for idx, p in enumerate(pages)
+        ]
+
+        print(f"✅ PDF indexed for session {session_id} ({len(pages)} pages)")
+        return {
+            "vectorstore": vectorstore,
+            "full_text": full_text,
+            "pages": pages_data,
+            "total_pages": len(pages)
+        }
 
     except Exception as e:
         print(f"❌ PDF processing error: {e}")
@@ -176,6 +187,63 @@ def retrieve_context(query: str, session_id: str, k: int = 8) -> str:
     except Exception as e:
         print(f"❌ Retrieval error: {e}")
         return "Error retrieving content from the document."
+
+
+def search_stored_document(query: str, full_text: str = "", pages: list = None, k: int = 5) -> str:
+    """
+    Search directly across the stored PDF pages and full text for accurate terminal Q&A answers.
+    Combines exact phrase matching, word overlap, and page-level ranking.
+    """
+    if not query.strip():
+        return ""
+
+    query_clean = query.lower().strip()
+    q_words = set(re.findall(r'\b\w{3,}\b', query_clean))
+    stopwords = {"what", "when", "where", "which", "who", "whom", "whose", "why", "how", "does", "explain", "about", "tell", "this", "that", "the"}
+    keywords = q_words - stopwords
+    if not keywords:
+        keywords = q_words
+
+    matched_chunks = []
+
+    # Search in structured pages if available
+    if pages and isinstance(pages, list):
+        for p in pages:
+            p_num = p.get("page_num", 1)
+            p_text = p.get("text", "")
+            if not p_text.strip():
+                continue
+            # Break page into paragraphs
+            paras = [para.strip() for para in p_text.split("\n\n") if len(para.strip()) > 30]
+            for para in paras:
+                p_lower = para.lower()
+                score = 0
+                # Exact query match boost
+                if query_clean in p_lower:
+                    score += 15
+                # Keyword matches
+                matches = sum(1 for kw in keywords if kw in p_lower)
+                score += matches * 3
+                if score > 0:
+                    matched_chunks.append((score, f"[Page {p_num}] {para}"))
+
+    # Fallback to splitting full_text if pages are empty
+    elif full_text:
+        paras = [para.strip() for para in full_text.split("\n\n") if len(para.strip()) > 30]
+        for idx, para in enumerate(paras):
+            p_lower = para.lower()
+            score = 0
+            if query_clean in p_lower:
+                score += 15
+            matches = sum(1 for kw in keywords if kw in p_lower)
+            score += matches * 3
+            if score > 0:
+                matched_chunks.append((score, para))
+
+    matched_chunks.sort(key=lambda x: x[0], reverse=True)
+    top_chunks = [chunk for _, chunk in matched_chunks[:k]]
+
+    return "\n\n".join(top_chunks) if top_chunks else ""
 
 
 def cleanup_session(session_id: str):

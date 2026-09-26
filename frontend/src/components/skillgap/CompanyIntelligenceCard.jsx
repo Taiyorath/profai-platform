@@ -5,18 +5,18 @@ export default function CompanyIntelligenceCard({ intel }) {
   if (!intel) return null;
 
   const Row = ({ icon: Icon, label, value }) => (
-    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, paddingBottom: 16, borderBottom: '1px solid #111', marginBottom: 16 }}>
-      <Icon size={16} style={{ color: '#888', marginTop: 2 }} />
-      <div>
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, paddingBottom: 14, borderBottom: '1px solid #111', marginBottom: 14 }}>
+      <Icon size={16} style={{ color: '#888', marginTop: 2, flexShrink: 0 }} />
+      <div style={{ minWidth: 0, flex: 1 }}>
         <div style={{ fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#666', marginBottom: 4 }}>{label}</div>
-        <div style={{ fontSize: 13, color: '#fff', lineHeight: 1.4 }}>{value}</div>
+        <div style={{ fontSize: 13, color: '#fff', lineHeight: 1.4, wordBreak: 'break-word' }}>{value}</div>
       </div>
     </div>
   );
 
   return (
-    <div style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid #222', padding: 32 }}>
-      <h3 style={{ fontSize: 11, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#888', margin: '0 0 24px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid #222', padding: 'clamp(18px, 4vw, 32px)', borderRadius: 4, width: '100%', boxSizing: 'border-box' }}>
+      <h3 style={{ fontSize: 11, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#888', margin: '0 0 20px 0', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <Building2 size={14} /> {intel.company_name} Intelligence
       </h3>
       

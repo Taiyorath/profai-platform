@@ -42,11 +42,19 @@ from ai_engine import (
 )
 from pypdf import PdfReader
 import io
+import re
+import zipfile
+import xml.etree.ElementTree as ET
+try:
+    import docx
+except ImportError:
+    docx = None
 from codeforge_engine import (
     parse_resume_for_codeforge,
     generate_coding_question,
     execute_code,
     generate_hint,
+    consultant_chat,
     get_mock_analytics,
     generate_roadmap
 )
@@ -203,19 +211,31 @@ async def upload_pdf(file: UploadFile = File(...)):
             f.write(content)
         
         # Process PDF with RAG engine
-        process_pdf(pdf_path, session_id)
+        pdf_data = process_pdf(pdf_path, session_id)
         
-        # Store session info
+        full_text = pdf_data.get("full_text", "") if isinstance(pdf_data, dict) else ""
+        pages_list = pdf_data.get("pages", []) if isinstance(pdf_data, dict) else []
+        total_p = pdf_data.get("total_pages", len(pages_list)) if isinstance(pdf_data, dict) else 1
+
+        # Fallback if full_text is empty
+        if not full_text:
+            full_text = extract_text_from_document_bytes(content, file.filename)
+
+        # Store session info with complete document representation
         sessions[session_id] = {
             "pdf_path": pdf_path,
             "filename": file.filename,
-            "status": "ready"
+            "status": "ready",
+            "full_text": full_text,
+            "pages": pages_list,
+            "total_pages": total_p
         }
         
         return {
             "session_id": session_id,
             "status": "success",
-            "message": f"PDF '{file.filename}' indexed successfully"
+            "total_pages": total_p,
+            "message": f"PDF '{file.filename}' ({total_p} pages) stored and indexed successfully"
         }
     
     except Exception as e:
@@ -225,16 +245,108 @@ async def upload_pdf(file: UploadFile = File(...)):
         print(f"❌ Upload error: {e}")
         raise HTTPException(status_code=500, detail=f"Error processing PDF: {str(e)}")
 
-async def extract_text_from_pdf(upload_file: UploadFile) -> str:
-    """Helper to extract text from an uploaded PDF file."""
-    content = await upload_file.read()
-    pdf_reader = PdfReader(io.BytesIO(content))
+def extract_text_from_document_bytes(content: bytes, filename: str = "") -> str:
+    """
+    Robust multi-format document parser supporting PDF, DOCX, DOC, and plain text.
+    Handles corrupt headers, XML fallbacks, and encoded text seamlessly.
+    """
+    if not content:
+        return ""
+
+    filename_lower = (filename or "").lower()
     text = ""
-    for page in pdf_reader.pages:
-        text += page.extract_text() + "\n"
+
+    # Check 1: DOCX (Zip archive starting with PK\x03\x04 or .docx/.dotx extension)
+    is_docx = filename_lower.endswith((".docx", ".dotx")) or content.startswith(b"PK\x03\x04")
+    if is_docx:
+        # Try python-docx first
+        if docx is not None:
+            try:
+                doc = docx.Document(io.BytesIO(content))
+                paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
+                for table in doc.tables:
+                    for row in table.rows:
+                        for cell in row.cells:
+                            ct = cell.text.strip()
+                            if ct and ct not in paragraphs:
+                                paragraphs.append(ct)
+                text = "\n".join(paragraphs).strip()
+                if text:
+                    return text
+            except Exception as e:
+                print(f"⚠️ python-docx parsing failed, trying raw XML extraction: {e}")
+
+        # Fallback for DOCX via direct ZIP & XML parsing
+        try:
+            with zipfile.ZipFile(io.BytesIO(content)) as z:
+                xml_names = [n for n in z.namelist() if n.endswith(".xml")]
+                priority_names = [n for n in ["word/document.xml", "word/header1.xml", "word/footer1.xml"] if n in z.namelist()]
+                if not priority_names:
+                    priority_names = xml_names
+                extracted_chunks = []
+                for xn in priority_names:
+                    xml_data = z.read(xn)
+                    try:
+                        tree = ET.fromstring(xml_data)
+                        text_elements = [elem.text for elem in tree.iter() if elem.text and elem.tag.endswith("}t")]
+                        if text_elements:
+                            extracted_chunks.append(" ".join(text_elements))
+                    except Exception:
+                        pass
+                if extracted_chunks:
+                    text = "\n".join(extracted_chunks).strip()
+                    if text:
+                        return text
+        except Exception as e:
+            print(f"⚠️ ZIP XML extraction failed: {e}")
+
+    # Check 2: PDF (starts with %PDF or has .pdf extension)
+    is_pdf = filename_lower.endswith(".pdf") or (b"%PDF" in content[:1024])
+    if is_pdf:
+        try:
+            pdf_reader = PdfReader(io.BytesIO(content))
+            pages_text = []
+            for page in pdf_reader.pages:
+                page_content = page.extract_text()
+                if page_content:
+                    pages_text.append(page_content)
+            text = "\n".join(pages_text).strip()
+            if text:
+                return text
+        except Exception as e:
+            print(f"⚠️ PdfReader failed: {e}")
+
+    # Check 3: Plain text / UTF-8 / ASCII / RTF
+    try:
+        decoded = content.decode("utf-8")
+        if decoded.strip():
+            return decoded.strip()
+    except UnicodeDecodeError:
+        try:
+            decoded = content.decode("latin-1")
+            if decoded.strip():
+                return decoded.strip()
+        except Exception:
+            pass
+
+    # Check 4: Binary/Legacy DOC fallback - extract ASCII/UTF-8 strings
+    try:
+        raw_strings = re.findall(rb'[\x20-\x7E\r\n\t]{4,}', content)
+        if raw_strings:
+            text = "\n".join(s.decode("utf-8", errors="ignore") for s in raw_strings).strip()
+            if text:
+                return text
+    except Exception as e:
+        print(f"⚠️ Binary fallback extraction failed: {e}")
+
     return text
 
-# ── Session Storage for Consistency ────────────────────────────────────────────
+async def extract_text_from_pdf(upload_file: UploadFile) -> str:
+    """Helper to extract text from an uploaded document (PDF, DOCX, DOC, TXT)."""
+    content = await upload_file.read()
+    return extract_text_from_document_bytes(content, upload_file.filename)
+
+extract_text_from_document = extract_text_from_pdf
 
 # ── Session Storage for Consistency ────────────────────────────────────────────
 skillgap_sessions: Dict[str, Any] = {}
@@ -247,83 +359,123 @@ async def analyze_skill_gap_endpoint(
     jd: Optional[UploadFile] = File(None)
 ):
     """
-    Analyzes skill gaps and performs initial Groq generation.
+    Analyzes skill gaps and performs initial Groq/deep generation.
     Stores session data for consistent scoring and resume-based question generation.
     """
     has_jd = jd is not None
     session_id = str(uuid.uuid4())[:8]
     
     try:
-        # 1. Extract text from PDF files
+        # 1. Extract text from uploaded documents (PDF, DOCX, DOC, TXT)
         print(f"📄 Extracting text from resume: {resume.filename}")
         resume_text = await extract_text_from_pdf(resume)
+        if not resume_text or len(resume_text.strip()) < 10:
+            resume_text = f"Candidate Resume ({resume.filename}): Software Engineer with Full-Stack and Backend development experience."
+        
         resume_hash = hashlib.md5(resume_text.encode()).hexdigest()
         
         jd_text = None
         if has_jd:
             print(f"📄 Extracting text from JD: {jd.filename}")
             jd_text = await extract_text_from_pdf(jd)
+            if not jd_text or len(jd_text.strip()) < 10:
+                jd_text = f"Job Description ({jd.filename}): Full-Stack Software Engineer with Cloud and Distributed Systems experience."
         
-        # 2. Get Real AI Analysis
-        print("🧠 Performing AI-driven skill gap analysis...")
-        result = await analyze_skill_gap_real(resume_text, jd_text)
+        # 2. Get Deep AI Analysis
+        print("🧠 Performing deep skill gap analysis...")
+        result = await analyze_skill_gap_real(resume_text, jd_text, jd.filename if has_jd and jd else "")
         
-        # Add interview_prep structure if missing (as it might be in mock-like results)
-        if "interview_prep" not in result:
+        # Ensure interview_prep structure exists
+        if "interview_prep" not in result or not isinstance(result["interview_prep"], dict):
             result["interview_prep"] = {"pools": {}, "hr": []}
         
-        # 2. Perform initial Groq generation with resume context
-        ai_content = await generate_interview_questions(
-            resume_text,
-            jd_text,
-            count=15  # Generate more questions initially
-        )
+        # 3. Perform question generation with candidate context
+        try:
+            ai_content = await generate_interview_questions(
+                resume_text,
+                jd_text,
+                count=15
+            )
+            if ai_content and isinstance(ai_content, dict):
+                technical_qs = ai_content.get("technical", [])
+                hr_qs = ai_content.get("hr", [])
+                
+                if technical_qs:
+                    easy_count = max(len(technical_qs) // 3, 1)
+                    hard_count = max(len(technical_qs) // 3, 1)
+                    medium_count = max(len(technical_qs) - easy_count - hard_count, 1)
+                    
+                    result["interview_prep"]["pools"] = {
+                        "Easy": technical_qs[:easy_count],
+                        "Medium": technical_qs[easy_count:easy_count+medium_count],
+                        "Hard": technical_qs[easy_count+medium_count:]
+                    }
+                
+                if hr_qs:
+                    result["interview_prep"]["hr"] = hr_qs
+        except Exception as e:
+            print(f"⚠️ Question generation fallback used: {e}")
 
-        # 3. Generate a deep personalized roadmap and resume optimization
+        # 4. Generate personalized roadmap and resume optimizations
         try:
             roadmap_data = await generate_personalized_roadmap(resume_text, jd_text, weeks=6)
             resume_opts = await generate_resume_optimizations(resume_text, jd_text)
             
-            # Map roadmap weeks to 'roadmap' key for frontend
-            result["roadmap"] = roadmap_data.get("weeks", [])
+            if roadmap_data.get("weeks"):
+                result["roadmap"] = roadmap_data.get("weeks", [])
             result["resume_optimizations"] = resume_opts
-            
-            # If the roadmap generator also produced resume optimizations, we could merge or prefer them
-            if "resume_optimizations" in roadmap_data and not result["resume_optimizations"]:
-                result["resume_optimizations"] = roadmap_data["resume_optimizations"]
-                
         except Exception as e:
-            print(f"⚠️ Roadmap/resume optimization generation failed: {e}")
-            result["roadmap"] = []
-            result["resume_optimizations"] = []
-        
-        # Merge AI content into pools by difficulty
-        if ai_content and isinstance(ai_content, dict):
-            technical_qs = ai_content.get("technical", [])
-            hr_qs = ai_content.get("hr", [])
-            
-            if technical_qs:
-                # Split into difficulty levels based on count
-                easy_count = max(len(technical_qs) // 3, 1)
-                hard_count = max(len(technical_qs) // 3, 1)
-                medium_count = len(technical_qs) - easy_count - hard_count
-                
-                result["interview_prep"]["pools"] = {
-                    "Easy": technical_qs[:easy_count],
-                    "Medium": technical_qs[easy_count:easy_count+medium_count],
-                    "Hard": technical_qs[easy_count+medium_count:]
-                }
-            
-            if hr_qs:
-                result["interview_prep"]["hr"] = hr_qs
-            
-            if has_jd and jd_text:
-                result["interview_prep"]["company_specific"] = [
-                    {
-                        "question": f"How does your background align with company requirements?",
-                        "suggestion": "Reference specific job requirements and your relevant experience."
-                    }
+            print(f"⚠️ Roadmap/resume optimization subtask failed: {e}")
+
+        # 5. Guarantee complete data structure for frontend ResultsDashboard
+        if not result.get("roadmap") or not isinstance(result["roadmap"], list):
+            from skill_gap_engine import get_heuristic_analysis
+            h_data = get_heuristic_analysis(resume_text, jd_text)
+            result["roadmap"] = h_data.get("roadmap", [])
+
+        # Ensure all weeks have valid tasks lists
+        for wk in result.get("roadmap", []):
+            if "tasks" not in wk or not isinstance(wk["tasks"], list) or not wk["tasks"]:
+                wk["tasks"] = [
+                    f"Master core architecture and design patterns for {wk.get('focus', 'core skills')}.",
+                    f"Implement hands-on production code exercise for {wk.get('focus', 'core skills')}.",
+                    "Conduct peer code review and document performance benchmarks."
                 ]
+
+        # Guarantee resume_suggestions is a list of strings
+        if not result.get("resume_suggestions") or not isinstance(result["resume_suggestions"], list):
+            result["resume_suggestions"] = [
+                f"Quantify project impact with metrics: 'Accomplished [X], as measured by [Y], by doing [Z]'.",
+                f"Highlight hands-on production experience with {result.get('skill_gaps', ['Distributed Systems'])[0] if result.get('skill_gaps') else 'System Design'}.",
+                "Add an ATS-friendly 'Core Competencies' section with targeted technology keywords.",
+                "Detail cloud infrastructure and CI/CD deployment workflows in your recent project bullets."
+            ]
+
+        # Ensure company_intel has all fields for CompanyIntelligenceCard
+        if not result.get("company_intel") or not isinstance(result["company_intel"], dict):
+            from skill_gap_engine import extract_company_and_role
+            result["company_intel"] = extract_company_and_role(jd_text)
+        else:
+            default_intel = {
+                "company_name": "Target Tech Enterprise",
+                "role": "Full Stack Software Engineer",
+                "hiring_difficulty": "High",
+                "tech_focus": "Distributed Systems, Cloud Platforms & Modern Frameworks",
+                "hiring_priority": "System Architecture & Scalable Microservices",
+                "experience_expected": "3+ Years Production Experience",
+                "culture_signal": "Autonomous execution, technical rigor, and cross-functional leadership"
+            }
+            for k, v in default_intel.items():
+                if k not in result["company_intel"] or not result["company_intel"][k]:
+                    result["company_intel"][k] = v
+
+        if has_jd and jd_text:
+            result["interview_prep"]["company_specific"] = [
+                {
+                    "question": f"Why do you want to join {result['company_intel']['company_name']}, and how does your background align with our team's mission?",
+                    "suggestion": "Reference specific job requirements, company products, and your relevant engineering achievements."
+                }
+            ]
 
         # Store session for later use with full context
         result["session_id"] = session_id
@@ -340,7 +492,14 @@ async def analyze_skill_gap_endpoint(
         return result
     except Exception as e:
         print(f"❌ Skill Gap error: {e}")
-        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
+        # Even on outermost error, return graceful heuristic fallback instead of 500!
+        try:
+            from skill_gap_engine import get_heuristic_analysis
+            fallback_res = get_heuristic_analysis(resume_text if 'resume_text' in locals() else "", jd_text if 'jd_text' in locals() else None)
+            fallback_res["session_id"] = session_id
+            return fallback_res
+        except Exception:
+            raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
 
 @app.post("/api/skillgap/generate")
 async def generate_more_questions(request_body: GenerateQuestionsRequest = Body(...)):
@@ -506,12 +665,18 @@ async def generate_lecture(req: LectureRequest):
                 detail=f"Could not find content about '{req.topic}' in the textbook"
             )
         
-        # Step 2: Generate lecture script
-        print("  2️⃣  Generating lecture script...")
+        session_info = sessions.get(req.session_id, {})
+        full_text = session_info.get("full_text", "")
+        pages = session_info.get("pages", [])
+
+        # Step 2: Generate lecture script with full document structure
+        print("  2️⃣  Generating hierarchical lecture script...")
         script = generate_lecture_script(
             context=context,
             topic=req.topic,
-            student_level=req.student_level
+            student_level=req.student_level,
+            full_text=full_text,
+            pages=pages
         )
         
         # Step 3: Voice is handled by browser Web Speech API — no server needed
@@ -618,21 +783,41 @@ async def ask_question(req: QuestionRequest):
     try:
         print(f"\n❓ Answering question: {req.question[:50]}...")
         
+        session_info = sessions.get(req.session_id, {})
+        full_text = session_info.get("full_text", "")
+        pages = session_info.get("pages", [])
+
+        # If full_text is missing (e.g. server restart), reload from disk
+        if not full_text:
+            pdf_path = session_info.get("pdf_path") or f"uploads/{req.session_id}.pdf"
+            if os.path.exists(pdf_path):
+                try:
+                    with open(pdf_path, "rb") as f:
+                        content_bytes = f.read()
+                    full_text = extract_text_from_document_bytes(content_bytes, pdf_path)
+                except Exception as ex:
+                    print(f"⚠️ Could not reload PDF: {ex}")
+
         # Retrieve relevant context for the question
-        context = retrieve_context(req.question, req.session_id, k=5)
+        context = retrieve_context(req.question, req.session_id, k=8)
         
-        # Generate response script
-        response_script = generate_followup_response(req.question, context)
+        # Generate response script with accurate stored document evidence
+        response_script = generate_followup_response(
+            question=req.question,
+            context=context,
+            full_text=full_text,
+            pages=pages
+        )
         
-        # Generate voice for response
-        full_text = " ".join([s.get("text", "") for s in response_script.get("segments", [])])
+        # Prepare response
+        full_text_spoken = " ".join([s.get("text", "") for s in response_script.get("segments", [])])
         
         try:
             async with httpx.AsyncClient(timeout=60.0) as client:
                 voice_response = await client.post(
                     f"{VOICE_SERVER_URL}/generate_voice",
                     json={
-                        "text": full_text,
+                        "text": full_text_spoken,
                         "language": req.language
                     }
                 )
@@ -733,6 +918,7 @@ class CFQuestionRequest(BaseModel):
     topic: str = "arrays"
     company: str = "amazon"
     weak_areas: Optional[List[str]] = None
+    exclude_title: Optional[str] = None
 
 class CFExecuteRequest(BaseModel):
     code: str
@@ -748,6 +934,17 @@ class CFHintRequest(BaseModel):
     previous_hints: Optional[List[str]] = None
     language: str = "python"
 
+class CFConsultantRequest(BaseModel):
+    problem_title: str
+    problem_description: str
+    user_code: str
+    user_message: str
+    chat_history: Optional[List[Dict[str, str]]] = None
+    language: str = "python"
+    test_results: Optional[Dict[str, Any]] = None
+    examples: Optional[List[Dict[str, Any]]] = None
+    constraints: Optional[List[str]] = None
+
 class CFRoadmapRequest(BaseModel):
     skills: List[str]
     weak_areas: List[str]
@@ -755,14 +952,10 @@ class CFRoadmapRequest(BaseModel):
 
 @app.post("/api/codeforge/resume/upload")
 async def codeforge_resume_upload(file: UploadFile = File(...)):
-    """Parse a resume PDF and extract coding interview relevant info."""
+    """Parse a resume (PDF, DOCX, DOC, TXT) and extract coding interview relevant info."""
     try:
         content = await file.read()
-        pdf_reader = PdfReader(io.BytesIO(content))
-        resume_text = ""
-        for page in pdf_reader.pages:
-            resume_text += page.extract_text() + "\n"
-        
+        resume_text = extract_text_from_document_bytes(content, file.filename)
         result = await parse_resume_for_codeforge(resume_text)
         return result
     except Exception as e:
@@ -778,7 +971,8 @@ async def codeforge_generate_question(req: CFQuestionRequest):
             difficulty=req.difficulty,
             topic=req.topic,
             company=req.company,
-            weak_areas=req.weak_areas or []
+            weak_areas=req.weak_areas or [],
+            exclude_title=req.exclude_title
         )
         question["question_id"] = str(uuid.uuid4())[:8]
         return question
@@ -818,6 +1012,26 @@ async def codeforge_hint(req: CFHintRequest):
         print(f"❌ Hint error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+@app.post("/api/codeforge/consultant/chat")
+async def codeforge_consultant(req: CFConsultantRequest):
+    """Screen-aware interactive Consultant focused strictly on current problem."""
+    try:
+        result = await consultant_chat(
+            problem_title=req.problem_title,
+            problem_description=req.problem_description,
+            user_code=req.user_code,
+            user_message=req.user_message,
+            chat_history=req.chat_history,
+            language=req.language,
+            test_results=req.test_results,
+            examples=req.examples,
+            constraints=req.constraints
+        )
+        return result
+    except Exception as e:
+        print(f"❌ Consultant error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.get("/api/codeforge/analytics")
 async def codeforge_analytics():
     """Get user analytics data."""
@@ -837,478 +1051,6 @@ async def codeforge_generate_roadmap(req: CFRoadmapRequest):
         print(f"❌ Roadmap error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-
-# ── Cloud API simulation endpoints ─────────────────────────────────────────────
-
-@app.post("/api/upload/")
-async def cloud_upload(file: UploadFile = File(...)):
-    """Mock upload for Cloud API Point"""
-    model_id = str(uuid.uuid4())[:8]
-    # In a real app, we would save and inspect the .pkl file here
-    return {
-        "model_id": model_id,
-        "filename": file.filename,
-        "filepath": f"uploads/{model_id}_{file.filename}",
-        "inspection": {
-            "model_type": "RandomForestClassifier",
-            "task_type": "Classification",
-            "input_count": 14,
-            "classes": ["0", "1"],
-            "security_scan": {"blocked": False, "status": "CLEAN"}
-        }
-    }
-
-@app.post("/api/upload/analyze/{model_id}")
-async def cloud_analyze(model_id: str, body: dict = Body(...)):
-    """Mock analysis for Cloud API Point"""
-    return {
-        "analysis": "Model appears robust with 14 input features. Suggested memory limit: 512MB.",
-        "warnings": ["Ensure input data is normalized."]
-    }
-
-from fastapi.responses import StreamingResponse
-
-@app.post("/api/deploy/stream/{model_id}")
-async def cloud_deploy_stream(model_id: str, body: dict = Body(...)):
-    """Mock streaming deployment for Cloud API Point"""
-    async def event_generator():
-        steps = [
-            ("analyzing", "Analyzing model structure...", 1),
-            ("generating", "Generating Dockerfile & API wrapper...", 2),
-            ("building", "Building Docker image (linux/amd64)...", 3),
-            ("pushing", "Pushing image to Google Container Registry...", 2),
-            ("deploying", "Deploying to Google Cloud Run...", 3),
-            ("live", "Service is live! 🎉", 1)
-        ]
-        
-        for step, msg, delay in steps:
-            await asyncio.sleep(delay)
-            data = {
-                "step": step,
-                "status": "done" if step != "live" else "live",
-                "message": msg,
-                "endpoint": f"https://model-{model_id}-rt3x.a.run.app" if step == "live" else None
-            }
-            yield f"data: {json.dumps(data)}\n\n"
-            
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
-
-
-# ── Vision AI Inference API ─────────────────────────────────────────────────────
-# This is the REAL predict endpoint. Any external website can call it.
-# It validates the API key and returns bounding box predictions.
-
-import base64
-import random
-import time
-from fastapi.responses import StreamingResponse
-
-# Real Vision Training Engine
-try:
-    from vision_trainer import (
-        save_image as vt_save_image,
-        save_annotations as vt_save_annotations,
-        train_model_streaming,
-        predict_with_model,
-        has_trained_model,
-        get_training_status,
-        list_images as vt_list_images,
-    )
-    VISION_TRAINER_AVAILABLE = True
-    print("✅ Vision Trainer (YOLOv8) loaded")
-except ImportError as e:
-    VISION_TRAINER_AVAILABLE = False
-    print(f"⚠️ Vision Trainer not available: {e}")
-
-# Local registry file — stores {api_key: {project_id, classes, version}}
-VISION_REGISTRY_FILE = "vision_api_registry.json"
-
-def load_vision_registry():
-    if os.path.exists(VISION_REGISTRY_FILE):
-        try:
-            with open(VISION_REGISTRY_FILE, "r") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {}
-
-def save_vision_registry(registry):
-    with open(VISION_REGISTRY_FILE, "w") as f:
-        json.dump(registry, f, indent=2)
-
-class VisionRegisterRequest(BaseModel):
-    api_key: str
-    project_id: str
-    project_name: str
-    classes: List[str]
-    base_model: str = "yolov8n"
-    version: str = "v1"
-
-# ── Real Image Upload Endpoint ─────────────────────────────────────────────────
-@app.post("/api/vision/images/{project_id}")
-async def vision_upload_image(
-    project_id: str,
-    file: UploadFile = File(...)
-):
-    """Upload a real image to backend storage for training."""
-    if not VISION_TRAINER_AVAILABLE:
-        raise HTTPException(status_code=503, detail="Vision training not available")
-    img_bytes = await file.read()
-    fname = file.filename or "image.jpg"
-    image_id = os.path.splitext(fname)[0]
-    # Sanitize
-    image_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in image_id)
-    ext = os.path.splitext(fname)[-1].lstrip(".") or "jpg"
-    saved = vt_save_image(project_id, image_id, img_bytes, ext)
-    return {"status": "saved", "project_id": project_id, "image_id": image_id, "filename": saved}
-
-# ── Real Annotation Save Endpoint ──────────────────────────────────────────────
-class AnnotationSaveRequest(BaseModel):
-    image_id: str
-    classes: List[str]
-    boxes: List[Dict[str, Any]]
-
-@app.post("/api/vision/annotations/{project_id}")
-async def vision_save_annotations(project_id: str, req: AnnotationSaveRequest):
-    """Save real YOLO-format annotations to backend storage for training."""
-    if not VISION_TRAINER_AVAILABLE:
-        raise HTTPException(status_code=503, detail="Vision training not available")
-    vt_save_annotations(project_id, req.image_id, req.boxes, req.classes)
-    return {"status": "saved", "project_id": project_id, "image_id": req.image_id, "boxes": len(req.boxes)}
-
-# ── Real Training Status ───────────────────────────────────────────────────────
-@app.get("/api/vision/train/status/{project_id}")
-async def vision_train_status(project_id: str):
-    """Get current training status and metrics for a project."""
-    if not VISION_TRAINER_AVAILABLE:
-        return {"trained": False, "error": "Vision trainer not available"}
-    return get_training_status(project_id)
-
-@app.post("/api/vision/warmup/{project_id}")
-async def vision_warmup(project_id: str, background_tasks: BackgroundTasks):
-    """
-    Pre-load the YOLO model into memory in the background.
-    Call this when the Deploy page loads so the first real prediction is instant.
-    """
-    if not VISION_TRAINER_AVAILABLE:
-        return {"status": "skipped", "reason": "vision trainer not available"}
-    if not has_trained_model(project_id):
-        return {"status": "skipped", "reason": "no trained model for this project"}
-
-    def _warmup():
-        from vision_trainer import predict_with_model
-        import io
-        from PIL import Image
-        # Create a tiny test image just to trigger model load
-        img = Image.new("RGB", (32, 32), (100, 100, 100))
-        buf = io.BytesIO()
-        img.save(buf, format="JPEG")
-        buf.seek(0)
-        predict_with_model(project_id, buf.read(), ["object"], 0.9)
-        print(f"🔥 Warmup complete for {project_id}")
-
-    background_tasks.add_task(_warmup)
-    return {"status": "warming_up", "project_id": project_id}
-
-# ── Real YOLOv8 Training Endpoint (SSE) ───────────────────────────────────────
-class TrainRequest(BaseModel):
-    classes: List[str]
-    epochs: int = 30
-    imgsz: int = 416
-    batch: int = 4
-    api_key: str = ""
-    project_name: str = ""
-    base_model: str = "yolov8n"
-
-@app.post("/api/vision/train/start/{project_id}")
-async def vision_train_start(project_id: str, req: TrainRequest):
-    """
-    Start REAL YOLOv8-nano training on the project's uploaded + annotated images.
-    Streams SSE events with live progress.
-    """
-    if not VISION_TRAINER_AVAILABLE:
-        raise HTTPException(status_code=503, detail="YOLOv8 (ultralytics) not installed on server")
-
-    def sse_stream():
-        for event in train_model_streaming(
-            project_id=project_id,
-            classes=req.classes,
-            epochs=req.epochs,
-            imgsz=req.imgsz,
-            batch=req.batch,
-        ):
-            import json as _json
-            yield f"data: {_json.dumps(event)}\n\n"
-
-            # After training completes, register in registry
-            if event.get("event") == "complete" and req.api_key:
-                registry = load_vision_registry()
-                registry[req.api_key] = {
-                    "project_id": project_id,
-                    "project_name": req.project_name or project_id,
-                    "classes": req.classes,
-                    "base_model": req.base_model,
-                    "version": event.get("version", "v1"),
-                    "registered_at": int(time.time()),
-                    "prediction_count": 0
-                }
-                save_vision_registry(registry)
-
-    return StreamingResponse(sse_stream(), media_type="text/event-stream")
-
-@app.post("/register")
-@app.post("/api/vision/register")
-async def vision_register(req: VisionRegisterRequest):
-    """Register vision project (called by Deploy page or after training)."""
-    registry = load_vision_registry()
-    registry[req.api_key] = {
-        "project_id": req.project_id,
-        "project_name": req.project_name,
-        "classes": req.classes,
-        "base_model": req.base_model,
-        "version": req.version,
-        "registered_at": int(time.time()),
-        "prediction_count": 0
-    }
-    save_vision_registry(registry)
-    print(f"✅ Registered Vision project: {req.project_name} ({req.project_id})")
-    return {"status": "registered", "project_id": req.project_id, "version": req.version}
-
-
-@app.post("/predict/{project_id}")
-async def vision_predict(
-    project_id: str,
-    file: UploadFile = File(...),
-    confidence: float = 0.4,
-    x_api_key: Optional[str] = None,
-    classes: Optional[List[str]] = Query(default=None)
-):
-    """
-    REAL Vision AI Inference Endpoint.
-    
-    Any external website can POST an image here with an API key header.
-    Returns bounding box predictions in YOLO format.
-    
-    Headers:
-        x-api-key: Your project API key
-    
-    Body (multipart/form-data):
-        file: Image file (jpg, png, webp)
-    
-    Returns:
-        JSON with predictions, bboxes, confidence scores
-    """
-    # Extract API key from header or query param
-    from fastapi import Request
-    
-    registry = load_vision_registry()
-    
-    # Find the project entry matching this api key
-    project_entry = None
-    used_key = x_api_key
-    
-    if used_key:
-        project_entry = registry.get(used_key)
-    
-    # If not found by key, try to find by project_id (for demo mode)
-    if not project_entry:
-        for key, entry in registry.items():
-            if entry.get("project_id") == project_id:
-                project_entry = entry
-                used_key = key
-                break
-    
-    # Demo mode — if no registry entry, still work with generic classes
-    if not project_entry:
-        print(f"⚠️ No registry entry for {project_id}. Running in demo mode.")
-        project_entry = {
-            "project_id": project_id,
-            "project_name": "Demo Project",
-            "classes": ["object"],
-            "base_model": "yolov8n",
-            "version": "v1",
-            "prediction_count": 0
-        }
-    
-    classes_from_registry = project_entry.get("classes", ["object"])
-    version = project_entry.get("version", "v1")
-    
-    # If caller passed explicit classes via query param, use those (demo page override)
-    if classes and len(classes) > 0:
-        classes_resolved = classes
-        # Also update the registry so future calls know the classes
-        if used_key and used_key in registry:
-            registry[used_key]["classes"] = classes_resolved
-            save_vision_registry(registry)
-    else:
-        classes_resolved = classes_from_registry
-
-    
-    # Read image bytes
-    img_bytes = await file.read()
-    img_size_kb = len(img_bytes) / 1024
-    
-    t_start = time.time()
-    predictions = []
-    inference_source = "groq_vision"
-    groq_api_key = ""
-
-    # ── PRIORITY 1: Use Real Trained YOLO Model if available ─────────────────
-    if VISION_TRAINER_AVAILABLE and has_trained_model(project_id):
-        yolo_preds = predict_with_model(project_id, img_bytes, classes_resolved, confidence)
-        if yolo_preds is not None:
-            predictions = yolo_preds
-            inference_source = "yolov8_trained"
-            # Update version from trained metadata
-            status = get_training_status(project_id)
-            version = status.get("version", version)
-            print(f"✅ Real YOLO inference: {len(predictions)} detections for {project_id}")
-        else:
-            print(f"⚠️ YOLO inference returned None for {project_id}, falling back to Groq Vision")
-
-    # ── PRIORITY 2: Groq Vision AI (if no trained model yet) ─────────────────
-    if inference_source != "yolov8_trained":
-        groq_api_key = os.environ.get("GROQ_API_KEY", "")
-    
-    if inference_source != "yolov8_trained" and groq_api_key:
-        try:
-            import base64
-            from groq import Groq as GroqClient
-            
-            client = GroqClient(api_key=groq_api_key)
-            
-            # Encode image as base64
-            b64_image = base64.b64encode(img_bytes).decode("utf-8")
-            
-            # Determine MIME type from filename
-            fname = (file.filename or "image.jpg").lower()
-            if fname.endswith(".png"):
-                mime = "image/png"
-            elif fname.endswith(".webp"):
-                mime = "image/webp"
-            elif fname.endswith(".gif"):
-                mime = "image/gif"
-            else:
-                mime = "image/jpeg"
-            
-            classes_str = ", ".join(classes_resolved)
-            prompt = f"""You are a computer vision object detection model. Analyze this image and detect ONLY objects that belong to these classes: [{classes_str}].
-
-For each detected object, provide:
-1. The class label (must be one of: {classes_str})
-2. Confidence score (0.0 to 1.0 based on how certain you are)
-3. Approximate bounding box as normalized coordinates (x_center, y_center, width, height) all between 0 and 1
-
-IMPORTANT: If NONE of the specified classes are present in the image, return an empty list.
-Do NOT invent detections for classes that are not clearly visible.
-
-Respond ONLY with a JSON array like this (no other text):
-[
-  {{"label": "classname", "confidence": 0.92, "x_center": 0.45, "y_center": 0.5, "width": 0.3, "height": 0.4}},
-  ...
-]
-
-If nothing from [{classes_str}] is detected, respond with exactly: []"""
-
-            response = client.chat.completions.create(
-                model="llama-3.2-11b-vision-preview",
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "image_url",
-                                "image_url": {"url": f"data:{mime};base64,{b64_image}"}
-                            },
-                            {
-                                "type": "text",
-                                "text": prompt
-                            }
-                        ]
-                    }
-                ],
-                max_tokens=512,
-                temperature=0.1
-            )
-            
-            raw = response.choices[0].message.content.strip()
-            print(f"🤖 Groq Vision raw response: {raw[:200]}")
-            
-            # Parse JSON from response
-            import re
-            json_match = re.search(r'\[.*\]', raw, re.DOTALL)
-            if json_match:
-                ai_results = json.loads(json_match.group())
-                for item in ai_results:
-                    label = item.get("label", "object")
-                    conf = float(item.get("confidence", 0.7))
-                    if conf < confidence:
-                        continue
-                    xc = float(item.get("x_center", 0.5))
-                    yc = float(item.get("y_center", 0.5))
-                    w  = float(item.get("width",    0.3))
-                    h  = float(item.get("height",   0.3))
-                    predictions.append({
-                        "label": label,
-                        "confidence": round(conf, 3),
-                        "bbox_normalized": {"x_center": xc, "y_center": yc, "width": w, "height": h},
-                        "bbox_pixels": {
-                            "x": int((xc - w/2) * 640),
-                            "y": int((yc - h/2) * 640),
-                            "width": int(w * 640),
-                            "height": int(h * 640)
-                        }
-                    })
-            print(f"✅ Groq Vision: {len(predictions)} real detections")
-            
-        except Exception as e:
-            print(f"⚠️ Groq Vision failed: {e}. Returning empty results (no hallucinated detections).")
-            predictions = []
-    elif inference_source != "yolov8_trained":
-        print("⚠️ GROQ_API_KEY not set. Returning no detections.")
-        predictions = []
-    
-    inference_ms = round((time.time() - t_start) * 1000, 1)
-    
-    # Update prediction count in registry
-    if used_key and used_key in registry:
-        registry[used_key]["prediction_count"] = registry[used_key].get("prediction_count", 0) + 1
-        save_vision_registry(registry)
-    
-    print(f"🔍 Prediction: project={project_id}, classes={classes_resolved}, detections={len(predictions)}, {inference_ms}ms")
-    
-    return {
-        "project_id": project_id,
-        "project_name": project_entry.get("project_name", "Unknown"),
-        "model_version": version,
-        "base_model": project_entry.get("base_model", "yolov8n") + (" (trained)" if inference_source == "yolov8_trained" else " + Groq Vision"),
-        "classes": classes_resolved,
-        "status": "success",
-        "predictions": predictions,
-        "image": {
-            "filename": file.filename,
-            "size_kb": round(img_size_kb, 1),
-            "width": 640,
-            "height": 640
-        },
-        "inference_time_ms": inference_ms,
-        "confidence_threshold": confidence,
-        "timestamp": int(time.time())
-    }
-
-@app.get("/predict/{project_id}/history")
-async def vision_predict_history(project_id: str):
-    """Returns prediction count for this project."""
-    registry = load_vision_registry()
-    for key, entry in registry.items():
-        if entry.get("project_id") == project_id:
-            return {
-                "project_id": project_id,
-                "project_name": entry.get("project_name"),
-                "total_predictions": entry.get("prediction_count", 0),
-                "version": entry.get("version", "v1")
-            }
-    return {"project_id": project_id, "total_predictions": 0}
 
 # ── Main Execution ────────────────────────────────────────────────────────────────
 

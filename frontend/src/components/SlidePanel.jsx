@@ -9,7 +9,7 @@ const gestureLabel = {
 }
 
 export default function SlidePanel({
-  script, currentSegmentIndex, currentVisual, sessionId, lectureEnded, onProfessorResponse
+  script, currentSegmentIndex, currentVisual, sessionId, lectureEnded, onProfessorResponse, onSelectSegment
 }) {
   const [activeTab, setActiveTab] = useState('slides')
   const activeRef = useRef(null)
@@ -47,7 +47,7 @@ export default function SlidePanel({
       fontFamily: "'Inter', sans-serif"
     }}>
       {/* Header */}
-      <div style={{ padding: '32px 32px 0', flexShrink: 0 }}>
+      <div style={{ padding: 'clamp(16px, 3vw, 32px) clamp(16px, 3vw, 32px) 0', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
           <div style={{ width: 6, height: 6, background: '#ffffff', borderRadius: '50%' }} />
           <span style={{ fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#888' }}>
@@ -55,7 +55,7 @@ export default function SlidePanel({
           </span>
         </div>
         <h2 style={{
-          fontSize: 22, fontWeight: 300, margin: '0 0 16px 0', lineHeight: 1.2,
+          fontSize: 'clamp(18px, 3vw, 22px)', fontWeight: 300, margin: '0 0 16px 0', lineHeight: 1.2,
           fontFamily: "'EB Garamond', serif", letterSpacing: '-0.02em'
         }}>
           {script.title}
@@ -73,7 +73,7 @@ export default function SlidePanel({
 
         {/* SLIDES TAB */}
         {activeTab === 'slides' && (
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: '16px 32px 24px' }}>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: '16px clamp(16px, 3vw, 32px) 24px' }}>
             
             {/* Visual Feed — only shown when there is content */}
             {currentVisual && (
@@ -96,55 +96,131 @@ export default function SlidePanel({
               </div>
             )}
 
-            {/* Transcript — auto-scrolling, showing exactly what is being spoken */}
+            {/* Transcript — auto-scrolling, showing structured Major/Minor topics & Extra Knowledge */}
             <div className="custom-scroll" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
               {script.segments?.map((seg, i) => {
                 const isActive = i === currentSegmentIndex
                 const isPast   = i < currentSegmentIndex
 
-                return (
-                  <div
-                    key={i}
-                    ref={isActive ? activeRef : null}
-                    style={{
-                      padding: '14px 0',
-                      borderBottom: '1px solid #111',
-                      transition: 'opacity 0.3s ease, background 0.3s ease',
-                      opacity: isActive ? 1 : isPast ? 0.28 : 0.5,
-                      background: isActive ? 'rgba(0,240,255,0.04)' : 'transparent',
-                      paddingLeft: isActive ? 12 : 0,
-                      borderLeft: isActive ? '2px solid #00f0ff' : '2px solid transparent',
-                    }}
-                  >
-                    <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-                      {/* Gesture indicator */}
-                      <span style={{
-                        fontSize: 9, letterSpacing: '0.12em',
-                        color: isActive ? '#00f0ff' : '#444',
-                        marginTop: 3, flexShrink: 0, width: 60,
-                        textTransform: 'uppercase', fontWeight: 700
-                      }}>
-                        {gestureLabel[seg.gesture] || 'TALK'}
-                      </span>
+                // Determine if this segment introduces a new Major Topic
+                const prevSeg = i > 0 ? script.segments[i - 1] : null
+                const isNewMajor = !prevSeg || (seg.major_topic && seg.major_topic !== prevSeg.major_topic)
 
-                      <div style={{ flex: 1 }}>
-                        <p style={{
-                          color: isActive ? '#ffffff' : isPast ? '#666' : '#aaa',
-                          fontSize: 13, lineHeight: 1.65, margin: 0, fontWeight: isActive ? 400 : 300,
-                          // Fix: use textDecorationLine instead of shorthand textDecoration
-                          textDecorationLine: isPast ? 'line-through' : 'none',
-                          textDecorationColor: '#555',
+                return (
+                  <div key={i}>
+                    {/* Major Topic Section Header */}
+                    {isNewMajor && seg.major_topic && (
+                      <div style={{
+                        marginTop: i === 0 ? 0 : 20,
+                        marginBottom: 10,
+                        padding: '10px 14px',
+                        background: 'linear-gradient(90deg, rgba(0,240,255,0.08), rgba(0,0,0,0))',
+                        borderLeft: '3px solid #00f0ff',
+                        borderRadius: 2
+                      }}>
+                        <div style={{ fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#00f0ff', fontWeight: 800 }}>
+                          MAJOR TOPIC
+                        </div>
+                        <h4 style={{ margin: '4px 0 0', fontSize: 13, fontWeight: 600, color: '#ffffff', letterSpacing: '-0.01em' }}>
+                          {seg.major_topic}
+                        </h4>
+                      </div>
+                    )}
+
+                    {/* Slide Segment Item */}
+                    <div
+                      ref={isActive ? activeRef : null}
+                      onClick={() => onSelectSegment && onSelectSegment(i)}
+                      style={{
+                        padding: '14px 12px',
+                        borderBottom: '1px solid #141416',
+                        transition: 'opacity 0.3s ease, background 0.3s ease, border-color 0.3s ease',
+                        opacity: isActive ? 1 : isPast ? 0.5 : 0.65,
+                        background: isActive ? 'rgba(0,240,255,0.04)' : 'transparent',
+                        borderLeft: isActive ? '3px solid #00f0ff' : '3px solid transparent',
+                        borderRadius: 2,
+                        cursor: 'pointer',
+                        marginBottom: 4
+                      }}
+                      title="Click to play this slide"
+                    >
+                      {/* Minor Topic Header */}
+                      {seg.minor_topic && (
+                        <div style={{
+                          fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase',
+                          color: isActive ? '#00f0ff' : '#71717A',
+                          fontWeight: 600, marginBottom: 6
                         }}>
-                          {seg.text}
-                        </p>
-                        {isActive && (
+                          {seg.minor_topic}
+                        </div>
+                      )}
+
+                      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                        {/* Gesture Indicator */}
+                        <span style={{
+                          fontSize: 8, letterSpacing: '0.12em',
+                          color: isActive ? '#00f0ff' : '#555',
+                          marginTop: 3, flexShrink: 0, width: 62,
+                          textTransform: 'uppercase', fontWeight: 700
+                        }}>
+                          {gestureLabel[seg.gesture] || 'TALK'}
+                        </span>
+
+                        <div style={{ flex: 1 }}>
                           <p style={{
-                            color: '#00f0ff', fontSize: 9, marginTop: 6,
-                            letterSpacing: '0.15em', textTransform: 'uppercase'
+                            color: isActive ? '#ffffff' : isPast ? '#9CA3AF' : '#D1D5DB',
+                            fontSize: 13, lineHeight: 1.6, margin: 0, fontWeight: isActive ? 400 : 300,
+                            fontFamily: "'Inter', sans-serif"
                           }}>
-                            {seg.emotion?.toUpperCase()} · {seg.pace?.toUpperCase() || 'NORMAL'}
+                            {seg.text}
                           </p>
-                        )}
+
+                          {/* Extra Knowledge Card */}
+                          {seg.extra_knowledge && (
+                            <div style={{
+                              marginTop: 10,
+                              padding: '10px 12px',
+                              background: isActive ? 'rgba(245, 158, 11, 0.08)' : 'rgba(255, 255, 255, 0.02)',
+                              border: isActive ? '1px solid rgba(245, 158, 11, 0.3)' : '1px solid rgba(255, 255, 255, 0.05)',
+                              borderRadius: 4,
+                              transition: 'all 0.25s ease'
+                            }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                                <span style={{ fontSize: 10 }}>💡</span>
+                                <span style={{
+                                  fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase',
+                                  color: '#F59E0B', fontWeight: 700
+                                }}>
+                                  EXTRA KNOWLEDGE · BEYOND TEXTBOOK
+                                </span>
+                              </div>
+                              <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: '#E4E4E7', fontWeight: 300 }}>
+                                {seg.extra_knowledge.replace(/^Industry Insight:\s*/i, '')}
+                              </p>
+                            </div>
+                          )}
+
+                          {/* Visual Notes Bullets */}
+                          {seg.visual_notes && (
+                            <div style={{ marginTop: 8, fontSize: 11, color: '#A1A1AA', lineHeight: 1.5 }}>
+                              {seg.visual_notes.split('\n').map((bullet, bi) => (
+                                <div key={bi} style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                                  <span style={{ color: '#00F0FF', fontSize: 11, lineHeight: 1.2 }}>›</span>
+                                  <span>{bullet.replace(/^[-•*]\s*/, '')}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {isActive && (
+                            <div style={{
+                              color: '#00f0ff', fontSize: 9, marginTop: 8,
+                              letterSpacing: '0.15em', textTransform: 'uppercase'
+                            }}>
+                              {seg.emotion?.toUpperCase()} · {seg.pace?.toUpperCase() || 'NORMAL'}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>

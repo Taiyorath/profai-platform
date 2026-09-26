@@ -22,8 +22,8 @@ export default function GapBreakdown({ gaps = [], matched = [], weak = [] }) {
   );
 
   return (
-    <div style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid #222', padding: 32 }}>
-      <h3 style={{ fontFamily: "'EB Garamond', serif", fontSize: 24, fontWeight: 300, color: '#fff', margin: '0 0 24px 0' }}>
+    <div style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid #222', padding: 'clamp(18px, 4vw, 32px)', borderRadius: 4, width: '100%', boxSizing: 'border-box' }}>
+      <h3 style={{ fontFamily: "'EB Garamond', serif", fontSize: 'clamp(20px, 4vw, 24px)', fontWeight: 300, color: '#fff', margin: '0 0 20px 0' }}>
         Skill Map
       </h3>
       

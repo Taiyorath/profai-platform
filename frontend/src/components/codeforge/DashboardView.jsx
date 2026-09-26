@@ -40,34 +40,34 @@ export default function DashboardView({ onBack, onPractice }) {
   const radarData = Object.entries(analytics.topics).map(([name, data]) => ({ subject: name, A: data.accuracy, fullMark: 100 }));
 
   return (
-    <div style={{ minHeight: "100vh", background: S.bg, color: S.text, fontFamily: S.fontSans, padding: "80px 48px" }}>
+    <div style={{ minHeight: "100vh", background: S.bg, color: S.text, fontFamily: S.fontSans, padding: "clamp(32px, 6vh, 80px) clamp(16px, 4vw, 48px)" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500&family=Inter:wght@300;400;700&display=swap');`}</style>
 
-      <div style={{ marginBottom: 60 }}>
-        <button onClick={onBack} style={{ background: "transparent", border: "none", color: S.muted, cursor: "pointer", fontSize: 10, fontWeight: 700, letterSpacing: '0.15em', display: "flex", alignItems: "center", gap: 8, marginBottom: 40 }}>
+      <div style={{ marginBottom: "clamp(32px, 6vh, 60px)" }}>
+        <button onClick={onBack} style={{ background: "transparent", border: "none", color: S.muted, cursor: "pointer", fontSize: 10, fontWeight: 700, letterSpacing: '0.15em', display: "flex", alignItems: "center", gap: 8, marginBottom: 32 }}>
           <ArrowLeft size={14} /> BACK
         </button>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: 16 }}>
           <div>
-            <h1 style={{ fontFamily: S.fontSerif, fontSize: 48, fontWeight: 400, margin: "0 0 12px" }}>Performance Metrics.</h1>
-            <p style={{ color: S.muted, fontSize: 16, fontWeight: 300 }}>Strategic breakdown of your technical proficiency.</p>
+            <h1 style={{ fontFamily: S.fontSerif, fontSize: "clamp(28px, 6vw, 48px)", fontWeight: 400, margin: "0 0 12px" }}>Performance Metrics.</h1>
+            <p style={{ color: S.muted, fontSize: 15, fontWeight: 300 }}>Strategic breakdown of your technical proficiency.</p>
           </div>
-          <button onClick={onPractice} style={{ background: '#fff', color: '#000', border: 'none', padding: '14px 32px', fontSize: 11, fontWeight: 700, letterSpacing: '0.15em', borderRadius: 2, cursor: 'pointer' }}>
+          <button onClick={onPractice} style={{ background: '#fff', color: '#000', border: 'none', padding: '12px 28px', fontSize: 11, fontWeight: 700, letterSpacing: '0.15em', borderRadius: 2, cursor: 'pointer' }}>
             RESUME TRAINING
           </button>
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 24, marginBottom: 48 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 20, marginBottom: 40 }}>
         <StatCard label="Total Solved" value={analytics.total_solved} />
         <StatCard label="Accuracy" value={`${analytics.accuracy}%`} color={S.teal} />
         <StatCard label="Current Streak" value={analytics.streak} />
         <StatCard label="Avg Difficulty" value={analytics.average_difficulty.toUpperCase()} />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 32, marginBottom: 48 }}>
-        <div style={{ background: S.bgCard, border: `1px solid ${S.border}`, borderRadius: 2, padding: 40 }}>
-          <h3 style={{ fontFamily: S.fontSerif, fontSize: 20, fontWeight: 400, marginBottom: 32 }}>Topic Proficiency.</h3>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 24, marginBottom: 40 }}>
+        <div style={{ background: S.bgCard, border: `1px solid ${S.border}`, borderRadius: 2, padding: "clamp(20px, 4vw, 40px)" }}>
+          <h3 style={{ fontFamily: S.fontSerif, fontSize: 20, fontWeight: 400, marginBottom: 24 }}>Topic Proficiency.</h3>
           <ResponsiveContainer width="100%" height={260}>
             <RadarChart data={radarData}>
               <PolarGrid stroke="#222" />
@@ -77,8 +77,8 @@ export default function DashboardView({ onBack, onPractice }) {
           </ResponsiveContainer>
         </div>
 
-        <div style={{ background: S.bgCard, border: `1px solid ${S.border}`, borderRadius: 2, padding: 40 }}>
-          <h3 style={{ fontFamily: S.fontSerif, fontSize: 20, fontWeight: 400, marginBottom: 32 }}>Growth Velocity.</h3>
+        <div style={{ background: S.bgCard, border: `1px solid ${S.border}`, borderRadius: 2, padding: "clamp(20px, 4vw, 40px)" }}>
+          <h3 style={{ fontFamily: S.fontSerif, fontSize: 20, fontWeight: 400, marginBottom: 24 }}>Growth Velocity.</h3>
           <ResponsiveContainer width="100%" height={260}>
             <LineChart data={analytics.daily_progress}>
               <CartesianGrid strokeDasharray="3 3" stroke="#111" />
@@ -90,27 +90,29 @@ export default function DashboardView({ onBack, onPractice }) {
         </div>
       </div>
 
-      <div style={{ background: S.bgCard, border: `1px solid ${S.border}`, borderRadius: 2, padding: 40 }}>
-        <h3 style={{ fontFamily: S.fontSerif, fontSize: 20, fontWeight: 400, marginBottom: 32 }}>Recent Engagements.</h3>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr>
-              {["Problem", "Language", "Result", "Time"].map(h => (
-                <th key={h} style={{ padding: "12px 16px", textAlign: "left", fontSize: 10, letterSpacing: "0.15em", color: S.muted, borderBottom: `1px solid ${S.border}` }}>{h.toUpperCase()}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {analytics.recent_submissions.map((s, i) => (
-              <tr key={i} style={{ borderBottom: `1px solid ${S.border}` }}>
-                <td style={{ padding: "16px", fontSize: 14 }}>{s.problem}</td>
-                <td style={{ padding: "16px", fontSize: 12, color: S.secondary, fontFamily: "'JetBrains Mono', monospace" }}>{s.language}</td>
-                <td style={{ padding: "16px", fontSize: 12, color: s.result === "passed" ? S.teal : S.danger, fontWeight: 600 }}>{s.result.toUpperCase()}</td>
-                <td style={{ padding: "16px", fontSize: 12, color: S.muted }}>{s.time}</td>
+      <div style={{ background: S.bgCard, border: `1px solid ${S.border}`, borderRadius: 2, padding: "clamp(20px, 4vw, 40px)", overflow: "hidden" }}>
+        <h3 style={{ fontFamily: S.fontSerif, fontSize: 20, fontWeight: 400, marginBottom: 24 }}>Recent Engagements.</h3>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", minWidth: 480, borderCollapse: "collapse" }}>
+            <thead>
+              <tr>
+                {["Problem", "Language", "Result", "Time"].map(h => (
+                  <th key={h} style={{ padding: "12px 16px", textAlign: "left", fontSize: 10, letterSpacing: "0.15em", color: S.muted, borderBottom: `1px solid ${S.border}` }}>{h.toUpperCase()}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {analytics.recent_submissions.map((s, i) => (
+                <tr key={i} style={{ borderBottom: `1px solid ${S.border}` }}>
+                  <td style={{ padding: "16px", fontSize: 14 }}>{s.problem}</td>
+                  <td style={{ padding: "16px", fontSize: 12, color: S.secondary, fontFamily: "'JetBrains Mono', monospace" }}>{s.language}</td>
+                  <td style={{ padding: "16px", fontSize: 12, color: s.result === "passed" ? S.teal : S.danger, fontWeight: 600 }}>{s.result.toUpperCase()}</td>
+                  <td style={{ padding: "16px", fontSize: 12, color: S.muted }}>{s.time}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

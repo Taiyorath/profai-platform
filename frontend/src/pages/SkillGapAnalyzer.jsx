@@ -57,7 +57,7 @@ export default function SkillGapAnalyzer({ onBack }) {
       }} />
 
       {/* Header */}
-      <header style={{ position: 'relative', zIndex: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '24px 32px', maxWidth: 1200, margin: '0 auto' }}>
+      <header style={{ position: 'relative', zIndex: 10, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '16px clamp(16px, 4vw, 32px)', maxWidth: 1200, margin: '0 auto' }}>
         <button
           onClick={onBack}
           style={{ 
@@ -73,12 +73,12 @@ export default function SkillGapAnalyzer({ onBack }) {
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Terminal style={{ color: '#fff', width: 20, height: 20 }} />
-          <span style={{ fontSize: 14, letterSpacing: '0.2em', color: '#888' }}>CAREER INTELLIGENCE</span>
+          <span style={{ fontSize: 13, letterSpacing: '0.2em', color: '#888' }}>CAREER INTELLIGENCE</span>
         </div>
       </header>
 
       {/* Main Content */}
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '40px 24px', position: 'relative', zIndex: 10 }}>
+      <div style={{ maxWidth: 1200, margin: '0 auto', padding: 'clamp(20px, 4vh, 40px) clamp(16px, 4vw, 24px)', position: 'relative', zIndex: 10 }}>
         {stage === "upload" && (
           <UploadZone onAnalyze={handleAnalyze} error={error} />
         )}

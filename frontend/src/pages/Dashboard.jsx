@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Brain, Cloud, Terminal, Code2, ArrowRight, ArrowLeft, Camera } from "lucide-react"
+import { Brain, Terminal, Code2, ArrowRight, ArrowLeft } from "lucide-react"
 
 export default function Dashboard({ onSelect, onBack }) {
   const [hoveredCard, setHoveredCard] = useState(null)
@@ -15,21 +15,12 @@ export default function Dashboard({ onSelect, onBack }) {
       color: "#00F0FF"
     },
     {
-      id: "cloudapi",
-      title: "Cloud API Point",
-      subtitle: "Integration Hub",
-      icon: Cloud,
-      description: "Unified cloud orchestration and machine learning deployment endpoints. Architecture pending user input.",
-      status: "STANDBY",
-      color: "#00F0FF"
-    },
-    {
       id: "skillgap",
       title: "AI Skill Gap Analyzer",
       subtitle: "Career Intelligence",
       icon: Terminal,
       description: "Data-driven job readiness scoring. Upload resumes and JDs to generate a personalized timeline roadmap.",
-      status: "STANDBY",
+      status: "ACTIVE",
       color: "#00F0FF"
     },
     {
@@ -40,15 +31,6 @@ export default function Dashboard({ onSelect, onBack }) {
       description: "Resume-aware AI coding problems, live execution sandbox, Socratic hint coach, and 30-day practice roadmap.",
       status: "ACTIVE",
       color: "#6c63ff"
-    },
-    {
-      id: "minivision",
-      title: "Vision AI Builder",
-      subtitle: "Computer Vision Engine",
-      icon: Camera,
-      description: "Roboflow-inspired student platform. Upload images, annotate data, train YOLOv8 models, and deploy vision endpoints.",
-      status: "ACTIVE",
-      color: "#00FF88"
     }
   ]
 
@@ -60,7 +42,7 @@ export default function Dashboard({ onSelect, onBack }) {
       fontFamily: "'Inter', sans-serif",
       overflowX: 'hidden',
       position: 'relative',
-      padding: '24px'
+      padding: 'clamp(16px, 4vw, 24px)'
     }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;700;800&display=swap');
@@ -75,7 +57,7 @@ export default function Dashboard({ onSelect, onBack }) {
       }} />
 
       {/* Header */}
-      <header style={{ position: 'relative', zIndex: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: 1200, margin: '0 auto', marginBottom: '8vh' }}>
+      <header style={{ position: 'relative', zIndex: 10, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 16, maxWidth: 1200, margin: '0 auto', marginBottom: 'clamp(32px, 6vh, 8vh)' }}>
         <button
           onClick={onBack}
           style={{
@@ -92,26 +74,26 @@ export default function Dashboard({ onSelect, onBack }) {
         
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Terminal style={{ color: '#00F0FF', width: 20, height: 20 }} />
-          <span style={{ fontSize: 14, letterSpacing: '0.2em', color: '#888' }}>SYSTEM SELECTION</span>
+          <span style={{ fontSize: 13, letterSpacing: '0.2em', color: '#888' }}>SYSTEM SELECTION</span>
         </div>
       </header>
 
       {/* Main Content */}
       <main style={{ position: 'relative', zIndex: 1, maxWidth: 1200, margin: '0 auto' }}>
-        <div style={{ textAlign: 'center', marginBottom: '8vh' }}>
+        <div style={{ textAlign: 'center', marginBottom: 'clamp(32px, 6vh, 8vh)' }}>
           <h2 style={{ 
-            fontSize: 'min(56px, 8vw)', fontWeight: 300, margin: '0 0 16px 0', 
+            fontSize: 'clamp(36px, 8vw, 56px)', fontWeight: 300, margin: '0 0 16px 0', 
             letterSpacing: '-0.02em', fontFamily: "'EB Garamond', serif"
           }}>
             Select Module
           </h2>
-          <p style={{ color: '#888', fontSize: 14, letterSpacing: '0.1em', maxWidth: 600, margin: '0 auto' }}>
-            Awaiting user direction to initialize desired sub-system subsystem architecture.
+          <p style={{ color: '#888', fontSize: 14, letterSpacing: '0.05em', maxWidth: 600, margin: '0 auto', padding: '0 12px' }}>
+            Awaiting user direction to initialize desired sub-system architecture.
           </p>
         </div>
 
         {/* Modules Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 32, maxWidth: 900, margin: '0 auto' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 24, maxWidth: 960, margin: '0 auto' }}>
           {modules.map((mod, idx) => {
             const Icon = mod.icon
             const isHovered = hoveredCard === idx
@@ -125,11 +107,12 @@ export default function Dashboard({ onSelect, onBack }) {
                 style={{
                   border: `1px solid ${isHovered ? mod.color : 'rgba(255,255,255,0.1)'}`,
                   background: isHovered ? `rgba(0,240,255,0.03)` : 'rgba(255,255,255,0.01)',
-                  padding: '48px 32px',
+                  padding: 'clamp(28px, 6vw, 48px) clamp(20px, 4vw, 32px)',
                   cursor: 'pointer',
                   transition: 'all 0.3s ease',
                   position: 'relative',
-                  overflow: 'hidden'
+                  overflow: 'hidden',
+                  borderRadius: 2
                 }}
               >
                 {/* Status Indicator */}

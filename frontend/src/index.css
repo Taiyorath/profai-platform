@@ -128,7 +128,7 @@ html, body {
   min-height: 100vh;
 }
 
-/* Vision AI page layout */
+/* Page layout */
 .page {
   padding: 2rem;
   height: 100%;
@@ -136,10 +136,6 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
-}
-.annotate-page {
-  padding: 1rem;
-  gap: .8rem;
 }
 
 /* Modal & Form System */

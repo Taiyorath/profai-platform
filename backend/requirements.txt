@@ -7,6 +7,7 @@ httpx>=0.25.0
 
 # PDF & Documents
 pypdf>=3.17.0
+python-docx>=1.1.0
 langchain>=0.1.0
 langchain-community>=0.0.16
 
@@ -14,27 +15,16 @@ langchain-community>=0.0.16
 chromadb>=0.4.0
 sentence-transformers>=2.2.0
 
-# Database
-pymongo>=4.5.0
-motor>=3.3.1
 
 # LLM APIs
 openai>=1.3.0
 google-generativeai>=0.3.0
 groq>=0.4.2
 
-# PyTorch CPU-only — MUST come before ultralytics to prevent CUDA version (2-3GB) being installed
-# Render free tier has 512MB RAM; CUDA torch causes instant OOM
---extra-index-url https://download.pytorch.org/whl/cpu
-torch>=2.0.0
 
-# Real Computer Vision — YOLOv8 Training & Inference
-ultralytics>=8.0.0
-Pillow>=10.0.0
-aiofiles>=23.0.0
 
 # Core dependencies with explicit numpy version for compatibility
-numpy==1.23.5
+numpy>=1.23.5
 
 # Environment variables
 python-dotenv>=1.0.0

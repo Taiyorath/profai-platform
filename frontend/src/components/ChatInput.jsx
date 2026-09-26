@@ -38,9 +38,12 @@ export default function ChatInput({ sessionId, onProfessorResponse }) {
       const answerText = segments.map(s => s.text).join(' ')
       const firstSeg = segments[0] || {}
 
+      const extraKnowledge = segments.find(s => s.extra_knowledge)?.extra_knowledge || null
+
       setHistory(h => [...h, {
         role: 'professor',
         text: answerText,
+        extra_knowledge: extraKnowledge,
         gesture: firstSeg.gesture || 'talking',
         emotion: firstSeg.emotion || 'neutral',
         id: Date.now()
@@ -121,6 +124,17 @@ export default function ChatInput({ sessionId, onProfessorResponse }) {
               }}>
                 {msg.text}
               </p>
+              {msg.extra_knowledge && (
+                <div style={{
+                  marginTop: 10, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.1)',
+                  display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: 11, color: '#F59E0B'
+                }}>
+                  <span style={{ fontWeight: 700, flexShrink: 0 }}>💡 INSIGHT:</span>
+                  <span style={{ color: '#E4E4E7', lineHeight: 1.4, fontWeight: 300 }}>
+                    {msg.extra_knowledge.replace(/^Industry Insight:\s*/i, '')}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         ))}

@@ -96,12 +96,20 @@ Requirements:
 7. Return VALID JSON only"""
     
     try:
-        completion = client.chat.completions.create(
-            model="llama-3.1-70b-versatile",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.7,
-            max_tokens=3000,
-        )
+        try:
+            completion = client.chat.completions.create(
+                model="llama-3.3-70b-versatile",
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.7,
+                max_tokens=3000,
+            )
+        except Exception:
+            completion = client.chat.completions.create(
+                model="llama-3.1-8b-instant",
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.7,
+                max_tokens=3000,
+            )
         
         response_text = completion.choices[0].message.content.strip()
         # Clean up markdown if present
@@ -308,55 +316,71 @@ Requirements:
 - Keep JSON valid and no extra commentary.
 """
 
-    if not client:
-        # Fallback heuristic roadmap: extract common skills and propose tasks
+    def _get_fallback_roadmap():
         skills = []
-        for k in ["React", "JavaScript", "TypeScript", "Node", "Docker", "Kubernetes", "PostgreSQL"]:
+        for k in ["React", "JavaScript", "TypeScript", "Node.js", "Docker", "Kubernetes", "PostgreSQL", "System Design"]:
             if k.lower() in (resume_text or "").lower():
                 skills.append(k)
 
         weeks_out = []
-        base = skills[:3] or ["JavaScript", "React"]
+        base = skills[:4] or ["JavaScript", "React", "Node.js", "System Design"]
         for i in range(weeks):
-            wk_focus = base[i % len(base)] + (" - advanced" if i >= 3 else "")
+            wk_focus = base[i % len(base)] + (" - Advanced Production & Scale" if i >= len(base) else " Architecture & Hands-on")
             weeks_out.append({
                 "week": i + 1,
                 "focus": wk_focus,
-                "tasks": [f"Project: build a small app showing {wk_focus}", "Read core docs", "2 coding exercises"],
-                "estimated_hours": 8,
-                "resources": []
+                "tasks": [
+                    f"Master core architecture and design patterns for {wk_focus}.",
+                    f"Build a production microservice implementing {wk_focus} with end-to-end testing.",
+                    "Review system failure modes, benchmarks, and optimization strategies."
+                ],
+                "estimated_hours": 8 + (i % 3),
+                "resource": f"Official {wk_focus} Documentation & Production Guide"
             })
 
         resume_opts = [
-            "Quantify achievements with metrics (e.g., 'reduced load time by 40%')",
-            "Add explicit technology stack per project (React, Node, PostgreSQL)",
+            "Quantify achievements using metrics (e.g., 'Reduced response latency by 45% using Redis caching').",
+            "Add a prominent 'Core Competencies' section with targeted ATS keywords.",
+            "Explicitly list technology stack and architecture design per project bullet."
         ]
 
         return {
             "weeks": weeks_out,
             "resume_optimizations": resume_opts,
-            "summary": "Focused, hands-on roadmap with measurable project outcomes."
+            "summary": "Targeted, practical roadmap focused on enterprise software engineering readiness."
         }
 
+    if not client:
+        return _get_fallback_roadmap()
+
     try:
-        completion = client.chat.completions.create(
-            model="llama-3.1-70b-versatile",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.2,
-            max_tokens=3000,
-        )
+        try:
+            completion = client.chat.completions.create(
+                model="llama-3.3-70b-versatile",
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.2,
+                max_tokens=3000,
+            )
+        except Exception:
+            completion = client.chat.completions.create(
+                model="llama-3.1-8b-instant",
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.2,
+                max_tokens=3000,
+            )
         response_text = completion.choices[0].message.content.strip()
-        # strip code fences
         if response_text.startswith("```"):
             parts = response_text.split("```")
             if len(parts) >= 2:
                 response_text = parts[1]
+                if response_text.startswith("json"):
+                    response_text = response_text[4:]
 
         data = json.loads(response_text)
         return data
-    except Exception:
-        # graceful fallback
-        return await generate_personalized_roadmap(resume_text, jd_text, weeks)
+    except Exception as e:
+        print(f"⚠️ Roadmap generation error ({e}), returning structured heuristic roadmap.")
+        return _get_fallback_roadmap()
 
 
 async def generate_resume_optimizations(resume_text: str, jd_text: str | None = None):

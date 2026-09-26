@@ -3,10 +3,8 @@ import axios from "axios"
 import LecturePlayer from "./components/LecturePlayer"
 import Landing from "./pages/Landing"
 import Dashboard from "./pages/Dashboard"
-import CloudAPI from "./pages/CloudAPI"
 import SkillGapAnalyzer from "./pages/SkillGapAnalyzer"
 import CodeForge from "./pages/CodeForge"
-import MiniVision from "./pages/MiniVision"
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"
 
@@ -97,20 +95,12 @@ export default function App() {
     )
   }
 
-  if (currentView === "cloudapi") {
-    return <CloudAPI onBack={() => setCurrentView("dashboard")} />
-  }
-
   if (currentView === "skillgap") {
     return <SkillGapAnalyzer onBack={() => setCurrentView("dashboard")} />
   }
 
   if (currentView === "codeforge") {
     return <CodeForge onBack={() => setCurrentView("dashboard")} />
-  }
-
-  if (currentView === "minivision") {
-    return <MiniVision onBack={() => setCurrentView("dashboard")} />
   }
 
   // Loading screen
@@ -194,9 +184,9 @@ export default function App() {
         ← BACK
       </button>
 
-      <div style={{ position: 'relative', zIndex: 1, textAlign: 'center', marginBottom: 48 }}>
+      <div style={{ position: 'relative', zIndex: 1, textAlign: 'center', marginBottom: 'clamp(24px, 6vh, 48px)', padding: '0 16px' }}>
         <h1 style={{ 
-          fontSize: 64, fontWeight: 300, margin: 0, letterSpacing: '-0.04em',
+          fontSize: 'clamp(36px, 8vw, 64px)', fontWeight: 300, margin: 0, letterSpacing: '-0.04em',
           fontFamily: "'EB Garamond', serif"
         }}>
           ProfAI Core
@@ -207,8 +197,8 @@ export default function App() {
       </div>
 
       <div style={{
-        width: 600, padding: 48, background: '#050505',
-        border: '1px solid rgba(255,255,255,0.1)', borderRadius: 2
+        width: '100%', maxWidth: 600, padding: 'clamp(24px, 5vw, 48px)', background: '#050505',
+        border: '1px solid rgba(255,255,255,0.1)', borderRadius: 2, boxSizing: 'border-box'
       }}>
         {error && (
           <div style={{ marginBottom: 24, padding: 16, borderLeft: '2px solid #ff3333', background: 'rgba(255,0,0,0.05)', color: '#ff8888', fontSize: 11, letterSpacing: '0.05em' }}>
@@ -222,7 +212,7 @@ export default function App() {
             <div 
               onClick={() => !loading && fileInputRef.current.click()}
               style={{
-                border: '1px dashed rgba(255,255,255,0.2)', padding: 48, textAlign: 'center',
+                border: '1px dashed rgba(255,255,255,0.2)', padding: 'clamp(28px, 6vw, 48px) 20px', textAlign: 'center',
                 cursor: loading ? 'wait' : 'pointer', background: 'rgba(255,255,255,0.02)',
                 transition: 'all 0.3s ease', opacity: loading ? 0.5 : 1
               }}
@@ -261,8 +251,8 @@ export default function App() {
               />
             </div>
             
-            <div style={{ display: 'flex', gap: 24, paddingBottom: 8 }}>
-              <div style={{ flex: 1 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, paddingBottom: 8 }}>
+              <div style={{ flex: '1 1 150px' }}>
                 <label style={labelStyle}>Avatar / Entity</label>
                 <select value={teacherModel} onChange={e => setTeacherModel(e.target.value)} style={inputStyle}>
                   <option value="robo">Core AI Robot</option>
@@ -271,7 +261,7 @@ export default function App() {
                 </select>
               </div>
 
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: '1 1 150px' }}>
                 <label style={labelStyle}>Complexity</label>
                 <select value={studentLevel} onChange={e => setStudentLevel(e.target.value)} style={inputStyle}>
                   <option value="undergraduate">Undergraduate</option>
@@ -280,7 +270,7 @@ export default function App() {
                 </select>
               </div>
               
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: '1 1 150px' }}>
                 <label style={labelStyle}>Language</label>
                 <select value={language} onChange={e => setLanguage(e.target.value)} style={inputStyle}>
                   <option value="en">English</option>
@@ -296,7 +286,8 @@ export default function App() {
               style={{
                 marginTop: 16, border: '1px solid #fff', background: topic.trim() ? '#fff' : 'transparent',
                 color: topic.trim() ? '#000' : '#666', padding: '16px', fontSize: 11, fontWeight: 700, 
-                letterSpacing: '0.15em', cursor: topic.trim() ? 'pointer' : 'not-allowed', transition: 'all 0.3s'
+                letterSpacing: '0.15em', cursor: topic.trim() ? 'pointer' : 'not-allowed', transition: 'all 0.3s',
+                width: '100%'
               }}
             >
               EXECUTE LECTURE ROUTINE

@@ -90,10 +90,10 @@ export default function OnboardingView({ onComplete, onBack }) {
     }}>{label}</button>
   );
 
-  const cardStyle = { background: S.bgCard, border: `1px solid ${S.border}`, borderRadius: 4, padding: 48, maxWidth: 640, margin: "0 auto" };
+  const cardStyle = { background: S.bgCard, border: `1px solid ${S.border}`, borderRadius: 4, padding: "clamp(24px, 5vw, 48px)", maxWidth: 640, margin: "0 auto", width: "100%", boxSizing: "border-box" };
 
   return (
-    <div style={{ minHeight: "100vh", background: S.bg, color: S.text, fontFamily: S.fontSans, padding: "80px 24px" }}>
+    <div style={{ minHeight: "100vh", background: S.bg, color: S.text, fontFamily: S.fontSans, padding: "clamp(32px, 6vh, 80px) clamp(16px, 4vw, 24px)" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500;600&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');`}</style>
 
       <div style={{ maxWidth: 640, margin: "0 auto 48px" }}>
@@ -101,10 +101,10 @@ export default function OnboardingView({ onComplete, onBack }) {
           <ArrowLeft size={14} /> Back
         </button>
 
-        <h1 style={{ fontFamily: S.fontSerif, fontSize: 40, fontWeight: 400, margin: "0 0 12px" }}>CodeForge AI Setup.</h1>
+        <h1 style={{ fontFamily: S.fontSerif, fontSize: "clamp(28px, 5vw, 40px)", fontWeight: 400, margin: "0 0 12px" }}>CodeForge AI Setup.</h1>
         <p style={{ color: S.muted, fontSize: 14, fontWeight: 300 }}>Personalize your practice experience in 3 steps.</p>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 40 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 40 }}>
           {[1, 2, 3].map((n, i) => (
             <div key={n} style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <StepDot n={n} active={step === n} done={step > n} />
@@ -123,7 +123,7 @@ export default function OnboardingView({ onComplete, onBack }) {
           <div
             onClick={() => !uploading && fileRef.current?.click()}
             style={{
-              border: `1px dashed ${S.border}`, borderRadius: 2, padding: "80px 40px", textAlign: "center",
+              border: `1px dashed ${S.border}`, borderRadius: 2, padding: "clamp(40px, 8vh, 80px) 20px", textAlign: "center",
               cursor: uploading ? "wait" : "pointer", background: S.bgElevated
             }}
           >
