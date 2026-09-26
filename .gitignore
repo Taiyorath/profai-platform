@@ -53,3 +53,4 @@ node_modules/
 # Project specific
 ! .env.example
 
+.vercel

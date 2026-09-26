@@ -8,15 +8,45 @@ import CodeForge from "./pages/CodeForge"
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"
 
+const DEMO_SCRIPT = {
+  title: "Distributed Systems & Consensus",
+  overview: "Comprehensive breakdown of consensus algorithms, Byzantine fault tolerance, and high-availability state replication.",
+  major_topics: ["Consensus Foundations", "State Machine Replication"],
+  segments: [
+    {
+      segment_index: 0,
+      major_topic: "Consensus Foundations",
+      minor_topic: "Byzantine Fault Tolerance",
+      topic: "Byzantine Fault Tolerance",
+      text: "Welcome to this lecture on distributed systems architectures and modern consensus protocols.",
+      gesture: "greeting",
+      emotion: "confident"
+    },
+    {
+      segment_index: 1,
+      major_topic: "Consensus Foundations",
+      minor_topic: "Paxos vs Raft Mechanics",
+      topic: "Paxos vs Raft Mechanics",
+      text: "We will examine how state machine replication guarantees serializable consistency across distributed clusters.",
+      gesture: "explaining",
+      emotion: "neutral"
+    }
+  ]
+}
+
 export default function App() {
-  const [currentView, setCurrentView] = useState("landing")
-  const [step, setStep] = useState("upload") // upload | configure | lecture
-  const [sessionId, setSessionId] = useState(null)
+  const searchParams = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "")
+  const initialView = searchParams.get("view") || "landing"
+  const initialStep = searchParams.get("step") || "upload"
+
+  const [currentView, setCurrentView] = useState(initialView)
+  const [step, setStep] = useState(initialStep) // upload | configure | lecture
+  const [sessionId, setSessionId] = useState(searchParams.get("session_id") || "demo_session")
   const [topic, setTopic] = useState("")
   const [language, setLanguage] = useState("en")
   const [studentLevel, setStudentLevel] = useState("undergraduate")
   const [teacherModel, setTeacherModel] = useState("robo")
-  const [script, setScript] = useState(null)
+  const [script, setScript] = useState(() => initialStep === "lecture" ? DEMO_SCRIPT : null)
   const [loading, setLoading] = useState(false)
   const [loadingMsg, setLoadingMsg] = useState("")
   const [error, setError] = useState(null)
@@ -140,8 +170,8 @@ export default function App() {
   }
 
   // Lecture view
-  if (step === "lecture" && script) {
-    return <LecturePlayer script={script} sessionId={sessionId} teacherModel={teacherModel} />
+  if ((step === "lecture" || currentView === "lecture") && (script || DEMO_SCRIPT)) {
+    return <LecturePlayer script={script || DEMO_SCRIPT} sessionId={sessionId} teacherModel={teacherModel} />
   }
 
   // Upload + Configure screens

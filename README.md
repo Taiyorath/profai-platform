@@ -2,21 +2,56 @@
 
 Autonomous AI Teacher Assistance, Career Intelligence, and Code Practice Platform.
 
+[![Vercel Deployment](https://img.shields.io/badge/Vercel-Live%20Demo-brightgreen?style=flat&logo=vercel)](https://profai-platform-main.vercel.app)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
+[![React](https://img.shields.io/badge/React%2018-Vite-61DAFB?style=flat&logo=react)](https://react.dev)
+[![Three.js](https://img.shields.io/badge/Three.js-3D%20WebGL-black?style=flat&logo=three.js)](https://threejs.org)
+
+---
+
+## 📸 Platform Preview
+
+### 🌐 Landing Page
+![ProfAI Unified Landing](docs/landing.png)
+
+### 🎛️ Unified Architecture Dashboard
+![ProfAI Platform Dashboard](docs/dashboard.png)
+
+---
+
 ## ✨ Modules
 
 ### 1. 🎓 AI Teacher Assistance (ProfAI Core)
-- **PDF Textbook Ingestion**: Upload textbook PDFs and process chapters into vector embeddings.
-- **Autonomous Lecture Generation**: Generates comprehensive, pedagogical lecture scripts using Groq / OpenAI LLMs.
-- **3D Interactive Professor Avatar**: Three.js / WebGL-powered 3D animated robotic lecturer delivering interactive lessons with gestures and speech synthesis.
+Upload textbook PDFs and experience an autonomous, interactive 3D lecture delivered by an animated robotic professor with synchronized speech synthesis, hierarchical topic breakdown, and real-time terminal Q&A.
+
+![3D Autonomous AI Professor Lecture](docs/lecture.png)
+
+- **PDF Textbook Ingestion**: Ingests textbook PDFs, chunks content, and generates vector embeddings.
+- **Hierarchical Curriculum Generation**: Automatically structures lectures into major conceptual topics and granular minor subsections.
+- **3D Animated Professor Avatar**: Real-time Three.js / WebGL-powered robotic professor featuring dynamic expressions, floating gesturing arms, and synchronized lip movement.
+- **Smart Speech Synthesis**: Web Speech API integration defaulting to `Google US English` (`G-US English (US)`), with date/symbol phonetic smoothing and instantaneous on-the-fly voice switching.
+- **Interactive Terminal Q&A**: Ask any question during the lecture; the AI queries the textbook databank and provides an instant spoken & written answer.
+
+---
 
 ### 2. 🎯 AI Skill Gap Analyzer
-- **Resume & Job Description Analysis**: Upload candidate resume (PDF) and target job description.
-- **Deep Gap Identification**: Analyzes missing skills, tech stack gaps, experience level readiness, and provides scoring metrics.
-- **Personalized Career Roadmap**: AI-generated step-by-step learning roadmap tailored to the target role.
+Bridge the gap between candidate resumes and modern industry job requirements with deep semantic gap analysis and tailored career timelines.
+
+![Skill Gap Analyzer](docs/skillgap.png)
+
+- **Resume & JD Processing**: Upload candidate resume (PDF/DOC) alongside target job descriptions.
+- **Deep Gap Identification**: Detects missing technologies, skill deficits, and readiness level percentages.
+- **Personalized Career Roadmap**: Generates a step-by-step 30-day learning curriculum tailored specifically to the target role.
+
+---
 
 ### 3. ⚡ CodeForge AI
-- **Resume-Aware Coding Problems**: Personalized technical interview questions derived from candidate profile.
-- **Live Execution Sandbox**: Interactive Monaco code editor with live syntax checking and runtime execution.
+Master technical interviews with adaptive, personalized coding problems grounded in real job requirements and candidate profiles.
+
+![CodeForge AI Interview Sandbox](docs/codeforge.png)
+
+- **Resume-Aware Problem Generation**: Curates algorithmic and system design challenges based on candidate profile.
+- **Interactive Monaco Sandbox**: Full-featured code editor with syntax highlighting, live execution, and test cases.
 - **Socratic Hint Coach**: Multi-tier adaptive AI hints to guide learners toward optimal algorithmic solutions without spoiling the answer.
 
 ---
@@ -25,11 +60,11 @@ Autonomous AI Teacher Assistance, Career Intelligence, and Code Practice Platfor
 
 ### Frontend
 - **Framework**: React 18 + Vite
-- **Styling**: TailwindCSS & Custom Modern Dark Mode
+- **Styling**: TailwindCSS & Custom Stark Monochrome Dark-Mode
 - **3D Graphics**: Three.js, `@react-three/fiber`, `@react-three/drei`
 - **Code Editor**: Monaco Editor (`@monaco-editor/react`)
-- **Charts**: Recharts
-- **Icons**: Lucide React
+- **Speech Engine**: Web Speech API with Phonetic Regex Normalizer
+- **Charts & Icons**: Recharts & Lucide React
 - **Auth & Database**: Firebase Auth & Firestore
 
 ### Backend
@@ -73,5 +108,6 @@ Frontend runs on `http://localhost:5173` (or `http://localhost:5896`).
 ---
 
 ## 🛠️ Production Deployment
-- **Frontend**: Configured for Vercel deployment with `vercel.json`.
-- **Backend**: Ready for Render, Railway, or Google Cloud Run via FastAPI + Uvicorn.
+- **Frontend Live URL**: [https://profai-platform-main.vercel.app](https://profai-platform-main.vercel.app)
+- **Deployment Configuration**: Configured with root [vercel.json](vercel.json).
+- **Backend Deployment**: Ready for Render, Railway, or Google Cloud Run via FastAPI + Uvicorn.
