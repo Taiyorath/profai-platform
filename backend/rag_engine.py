@@ -6,15 +6,9 @@ Properly handles PDFs including those with bad character encoding.
 import os
 import re
 from langchain_community.document_loaders import PyPDFLoader
-try:
-    from langchain_text_splitters import RecursiveCharacterTextSplitter
-except ImportError:
-    from langchain.text_splitter import RecursiveCharacterTextSplitter  # fallback for older langchain
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import Chroma
-try:
-    from langchain_huggingface import HuggingFaceEmbeddings as SentenceTransformerEmbeddings
-except ImportError:
-    from langchain_community.embeddings import HuggingFaceEmbeddings as SentenceTransformerEmbeddings
+from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_core.documents import Document
 
 # Lazy-loaded embeddings model to save RAM on startup
@@ -23,9 +17,8 @@ _embeddings_instance = None
 def _get_embeddings():
     global _embeddings_instance
     if _embeddings_instance is None:
-        print("🧠 Loading SentenceTransformerEmbeddings into RAM...")
-        _embeddings_instance = SentenceTransformerEmbeddings(model_name="all-MiniLM-L6-v2")
-        # Note: requires 'pip install sentence-transformers langchain-huggingface'
+        print("🧠 Loading HuggingFaceEmbeddings (all-MiniLM-L6-v2) into RAM...")
+        _embeddings_instance = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
     return _embeddings_instance
 
 
