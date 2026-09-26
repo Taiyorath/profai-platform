@@ -38,7 +38,8 @@ from ai_engine import (
     generate_interview_questions, 
     get_chat_response, 
     generate_personalized_roadmap, 
-    generate_resume_optimizations
+    generate_resume_optimizations,
+    get_fallback_questions
 )
 from pypdf import PdfReader
 import io

@@ -5,11 +5,12 @@ Properly handles PDFs including those with bad character encoding.
 
 import os
 import re
-from langchain_community.document_loaders import PyPDFLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_community.vectorstores import Chroma
-from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_core.documents import Document
+from typing import Optional
+from langchain_community.document_loaders import PyPDFLoader  # type: ignore
+from langchain_text_splitters import RecursiveCharacterTextSplitter  # type: ignore
+from langchain_community.vectorstores import Chroma  # type: ignore
+from langchain_community.embeddings import HuggingFaceEmbeddings  # type: ignore
+from langchain_core.documents import Document  # type: ignore
 
 # Lazy-loaded embeddings model to save RAM on startup
 _embeddings_instance = None
@@ -191,7 +192,7 @@ def retrieve_context(query: str, session_id: str, k: int = 8) -> str:
         return "Error retrieving content from the document."
 
 
-def search_stored_document(query: str, full_text: str = "", pages: list = None, k: int = 5) -> str:
+def search_stored_document(query: str, full_text: str = "", pages: Optional[list] = None, k: int = 5) -> str:
     """
     Search directly across the stored PDF pages and full text for accurate terminal Q&A answers.
     Combines exact phrase matching, word overlap, and page-level ranking.
@@ -251,7 +252,7 @@ def search_stored_document(query: str, full_text: str = "", pages: list = None, 
 def cleanup_session(session_id: str):
     """Delete ChromaDB collection for a completed session."""
     try:
-        import chromadb
+        import chromadb  # type: ignore
         # Use raw chromadb client — langchain Chroma wrapper doesn't expose delete_collection()
         raw_client = chromadb.PersistentClient(path="./chroma_db")
         raw_client.delete_collection(f"session_{session_id}")
