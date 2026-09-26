@@ -6,9 +6,15 @@ Properly handles PDFs including those with bad character encoding.
 import os
 import re
 from langchain_community.document_loaders import PyPDFLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+try:
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
+except ImportError:
+    from langchain.text_splitter import RecursiveCharacterTextSplitter  # fallback for older langchain
 from langchain_community.vectorstores import Chroma
-from langchain_community.embeddings import SentenceTransformerEmbeddings
+try:
+    from langchain_huggingface import HuggingFaceEmbeddings as SentenceTransformerEmbeddings
+except ImportError:
+    from langchain_community.embeddings import HuggingFaceEmbeddings as SentenceTransformerEmbeddings
 from langchain_core.documents import Document
 
 # Lazy-loaded embeddings model to save RAM on startup
@@ -19,6 +25,7 @@ def _get_embeddings():
     if _embeddings_instance is None:
         print("🧠 Loading SentenceTransformerEmbeddings into RAM...")
         _embeddings_instance = SentenceTransformerEmbeddings(model_name="all-MiniLM-L6-v2")
+        # Note: requires 'pip install sentence-transformers langchain-huggingface'
     return _embeddings_instance
 
 
@@ -173,8 +180,10 @@ def retrieve_context(query: str, session_id: str, k: int = 8) -> str:
                 # Take a spread across the document for a proper overview
                 step = max(1, len(docs_text) // k)
                 sampled = docs_text[::step][:k]
-                return "\n\n".join(d for d in sampled if d and len(d.strip()) > 30)
-            # Fallback to keyword search
+                overview = "\n\n".join(d for d in sampled if d and len(d.strip()) > 30)
+                if overview:
+                    return overview
+            # Fallback: search with broad keywords instead of generic query
             query = "introduction overview key concepts summary"
 
         docs = vectorstore.similarity_search(query, k=k)
@@ -249,12 +258,10 @@ def search_stored_document(query: str, full_text: str = "", pages: list = None, 
 def cleanup_session(session_id: str):
     """Delete ChromaDB collection for a completed session."""
     try:
-        client = Chroma(
-            collection_name=f"session_{session_id}",
-            embedding_function=_get_embeddings(),
-            persist_directory="./chroma_db"
-        )
-        client.delete_collection()
+        import chromadb
+        # Use raw chromadb client — langchain Chroma wrapper doesn't expose delete_collection()
+        raw_client = chromadb.PersistentClient(path="./chroma_db")
+        raw_client.delete_collection(f"session_{session_id}")
         print(f"✅ Session {session_id} cleaned up")
     except Exception as e:
         print(f"⚠️ Could not clean up session: {e}")

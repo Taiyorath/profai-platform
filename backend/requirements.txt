@@ -10,6 +10,8 @@ pypdf>=3.17.0
 python-docx>=1.1.0
 langchain>=0.1.0
 langchain-community>=0.0.16
+langchain-text-splitters>=0.0.1
+langchain-huggingface>=0.0.1
 
 # Vector DB & Embeddings
 chromadb>=0.4.0
