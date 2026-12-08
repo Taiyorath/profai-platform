@@ -2,7 +2,8 @@
 
 Autonomous AI Teacher Assistance, Career Intelligence, and Code Practice Platform.
 
-[![Vercel Deployment](https://img.shields.io/badge/Vercel-Live%20Demo-brightgreen?style=flat&logo=vercel)](https://profai-platform-main.vercel.app)
+[![Vercel Deployment](https://img.shields.io/badge/Vercel-Live%20Demo-brightgreen?style=flat&logo=vercel)](https://profai-platform.vercel.app)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React%2018-Vite-61DAFB?style=flat&logo=react)](https://react.dev)
 [![Three.js](https://img.shields.io/badge/Three.js-3D%20WebGL-black?style=flat&logo=three.js)](https://threejs.org)
@@ -81,7 +82,15 @@ Master technical interviews with adaptive, personalized coding problems grounded
 - Node.js 18+
 - Python 3.10+
 
-### 2. Backend Setup
+### 2. One-Command Start (Recommended)
+```bash
+./start.sh
+```
+This automatically creates `.env` from `.env.example` (if missing), sets up `backend/venv` and `frontend/node_modules` on first run, and starts both servers:
+- **Frontend Portal**: `http://localhost:5995`
+- **Backend API**: `http://localhost:8000` (Docs: `http://localhost:8000/docs`)
+
+### 3. Manual Backend Setup
 ```bash
 cd backend
 python3 -m venv venv
@@ -97,17 +106,22 @@ python main.py
 ```
 Backend runs on `http://localhost:8000` (Docs: `http://localhost:8000/docs`).
 
-### 3. Frontend Setup
+### 4. Manual Frontend Setup
 ```bash
 cd frontend
 npm install --legacy-peer-deps
 npm run dev
 ```
-Frontend runs on `http://localhost:5173` (or `http://localhost:5896`).
+Frontend runs on `http://localhost:5995`.
 
 ---
 
 ## 🛠️ Production Deployment
-- **Frontend Live URL**: [https://profai-platform-main.vercel.app](https://profai-platform-main.vercel.app)
+- **Frontend Live URL**: [https://profai-platform.vercel.app](https://profai-platform.vercel.app)
 - **Deployment Configuration**: Configured with root [vercel.json](vercel.json).
 - **Backend Deployment**: Ready for Render, Railway, or Google Cloud Run via FastAPI + Uvicorn.
+
+---
+
+## 📄 License
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.

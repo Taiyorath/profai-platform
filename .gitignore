@@ -51,6 +51,6 @@ node_modules/
 *.log
 
 # Project specific
-! .env.example
-
 .vercel
+.env*
+!.env.example
